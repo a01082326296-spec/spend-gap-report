@@ -2,10 +2,11 @@
 """소비 내역 + GenRank 주간 스냅샷 → '소비 격차 리포트' 계산."""
 from __future__ import annotations
 
+import math
 import re
 from collections import defaultdict
 
-from mapper import RULE_BY_ID, match_brand, match_brand_name, match_rule, normalize_text
+from mapper import RULE_BY_ID, match_brand, match_row_brand, match_rule, normalize_text
 from mock_data import SAMPLE_NOTICE
 
 FIXED_NOTICE = "AI 추천 언급 순위이며 품질·판매 순위 아님"
@@ -72,81 +73,178 @@ def _topic(label: str) -> str:
     return label + "는"
 
 
-def _delta(rank, previous_rank):
-    try:
-        if rank is None or previous_rank is None:
-            return None
-        return int(previous_rank) - int(rank)  # 양수 = 순위 상승
-    except (TypeError, ValueError):
+def _to_rank(value):
+    """순위 값을 양의 정수로 정규화한다. 0·음수·비정상·누락은 None."""
+    if isinstance(value, bool) or value is None:
         return None
+    if isinstance(value, int):
+        return value if value >= 1 else None
+    if isinstance(value, float):
+        if math.isfinite(value) and value.is_integer() and value >= 1:
+            return int(value)
+        return None
+    if isinstance(value, str):
+        s = value.strip()
+        if s.isdigit() and int(s) >= 1:
+            return int(s)
+    return None
 
 
-def _brand_alias_set(brand: dict) -> set[str]:
-    names = {brand.get("name")}
-    for alias in brand.get("aliases") or []:
-        names.add(alias)
-    return {normalize_text(n) for n in names if normalize_text(n)}
+def _to_score(value):
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(value) else None
+    if isinstance(value, str):
+        try:
+            f = float(value.strip())
+        except ValueError:
+            return None
+        return f if math.isfinite(f) else None
+    return None
 
 
-def _row_matches_brand(row: dict, brand: dict) -> bool:
-    """API 순위 행과 내 규칙 브랜드가 같은 브랜드인지 판정한다.
+def _safe_int(value, default: int = 0) -> int:
+    if isinstance(value, bool) or value is None:
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value) if math.isfinite(value) else default
+    if isinstance(value, str):
+        try:
+            return int(float(value.strip()))
+        except ValueError:
+            return default
+    return default
 
-    짧은 이름의 부분 문자열(SKT ↔ KT)을 같은 브랜드로 오인하지 않도록
-    slug 일치 또는 별칭 정확 일치를 기본으로 하고, 3글자 이상만 접두 일치를 허용한다.
+
+def _brand_sort_key(name, slug) -> tuple:
+    return (normalize_text(name or "") or normalize_text(slug or ""), str(slug or "").lower())
+
+
+def _sort_ranking_rows(rows: list[dict]) -> tuple[list[dict], int]:
+    """결정적 정렬: rank 오름차순 → score 내림차순 → 브랜드명 사전순.
+
+    rank가 누락·비정상인 행은 rank가 있는 행 뒤로 보내고 개수를 돌려준다.
+    API가 준 원래 행 순서는 모든 기준이 같은 중복 행에만 마지막으로 쓴다.
     """
-    if not brand:
+    enriched = []
+    missing_rank = 0
+    for idx, r in enumerate(rows):
+        rank = _to_rank(r.get("rank"))
+        score = _to_score(r.get("score"))
+        if rank is None:
+            missing_rank += 1
+        enriched.append((r, rank, score, idx))
+    enriched.sort(key=lambda item: (
+        item[1] is None,
+        item[1] if item[1] is not None else 0,
+        item[2] is None,
+        -(item[2] if item[2] is not None else 0.0),
+        _brand_sort_key(item[0].get("name"), item[0].get("slug")),
+        item[3],
+    ))
+    return [e[0] for e in enriched], missing_rank
+
+
+def _delta(rank, previous_rank):
+    r, p = _to_rank(rank), _to_rank(previous_rank)
+    if r is None or p is None:
+        return None
+    return p - r  # 양수 = 순위 상승
+
+
+def _row_matches_brand(row: dict, brand: dict, rule: dict) -> bool:
+    """API 순위·이력 행과 내 규칙 브랜드가 같은 브랜드인지 판정한다.
+
+    mapper.match_row_brand의 우선순위(slug/완전 일치 > 정규화 일치 > 별칭)와
+    충돌 방어를 그대로 쓴다. 충돌·불일치면 어느 브랜드에도 귀속하지 않는다.
+    """
+    if not brand or not rule:
         return False
-    rslug = (row.get("slug") or "").strip().lower()
-    bslug = (brand.get("slug") or "").strip().lower()
-    if rslug and bslug and rslug == bslug:
-        return True
-    rname = normalize_text(row.get("name") or "")
-    aliases = _brand_alias_set(brand)
-    if not rname or not aliases:
+    matched = match_row_brand(row, rule)
+    if not matched:
         return False
-    if rname in aliases:
-        return True
-    for alias in aliases:
-        if len(alias) >= 3 and len(rname) >= 3 and (rname.startswith(alias) or alias.startswith(rname)):
-            return True
-    return False
+    return (matched.get("slug") or matched.get("name")) == (brand.get("slug") or brand.get("name"))
 
 
 def _surface_leaders(matrix: dict) -> list[dict]:
+    """표면별 최다 언급 브랜드를 고른다.
+
+    - mentions가 모두 0이거나 셀이 비어 있는 표면은 첫 행을 1위로 쓰지 않고
+      brand=None, available=False("측정된 언급 없음")으로 돌려준다.
+    - 동률이면 rank가 낮은 행 → score가 높은 행 → 브랜드명 사전순으로 결정적으로 고른다.
+    """
     surfaces = matrix.get("surfaces") or []
-    rows = matrix.get("rows") or []
+    rows = [r for r in (matrix.get("rows") or []) if isinstance(r, dict)]
     out = []
     for idx, surface in enumerate(surfaces):
-        best_key, best_val = None, None
+        if not isinstance(surface, dict):
+            surface = {}
+        best_key, best_row, best_cell, best_mentions = None, None, None, 0
+        max_trials, saw_cell = 0, False
         for row in rows:
             cells = row.get("cells") or []
-            if idx >= len(cells):
+            if idx >= len(cells) or not isinstance(cells[idx], dict):
                 continue
             cell = cells[idx]
-            mentions = int(cell.get("mentions") or 0)
-            rank = row.get("rank")
-            key = (mentions, -(rank if isinstance(rank, int) else 999))
-            if best_key is None or key > best_key:
+            saw_cell = True
+            mentions = _safe_int(cell.get("mentions"), 0)
+            trials = _safe_int(cell.get("trials"), 0)
+            max_trials = max(max_trials, trials)
+            if mentions <= 0:
+                continue
+            rank = _to_rank(row.get("rank"))
+            score = _to_score(row.get("score"))
+            key = (
+                -mentions,
+                rank is None,
+                rank if rank is not None else 0,
+                score is None,
+                -(score if score is not None else 0.0),
+                _brand_sort_key(row.get("name"), row.get("slug")),
+            )
+            if best_key is None or key < best_key:
                 best_key = key
-                best_val = {
-                    "model_id": cell.get("model_id") or surface.get("model_id"),
-                    "surface": surface.get("name") or surface.get("model_id"),
-                    "weight": surface.get("weight"),
-                    "brand": row.get("name"),
-                    "slug": row.get("slug"),
-                    "mentions": mentions,
-                    "trials": int(cell.get("trials") or 0),
-                }
-        if best_val is not None:
-            out.append(best_val)
+                best_row = row
+                best_cell = cell
+                best_mentions = mentions
+        base = {
+            "model_id": surface.get("model_id") or (best_cell or {}).get("model_id"),
+            "surface": surface.get("name") or surface.get("model_id"),
+            "weight": surface.get("weight"),
+        }
+        brand_name = (best_row or {}).get("name") or (best_row or {}).get("slug")
+        if best_row is not None and best_mentions > 0 and brand_name:
+            out.append({
+                **base,
+                "brand": brand_name,
+                "slug": best_row.get("slug"),
+                "mentions": best_mentions,
+                "trials": _safe_int(best_cell.get("trials"), 0),
+                "available": True,
+                "label": brand_name,
+            })
+        else:
+            out.append({
+                **base,
+                "brand": None,
+                "slug": None,
+                "mentions": 0,
+                "trials": max_trials,
+                "available": False,
+                "label": "측정된 언급 없음",
+                "reason": "no_mentions" if saw_cell else "empty_surface",
+            })
     return out
 
 
-def _history_points(history: dict, brand: dict | None) -> list[dict]:
-    if not brand or not isinstance(history, dict):
+def _history_points(history: dict, brand: dict | None, rule: dict) -> list[dict]:
+    if not brand or not isinstance(history, dict) or not rule:
         return []
     for ent in history.get("entities") or []:
-        if _row_matches_brand(ent, brand):
+        if _row_matches_brand(ent, brand, rule):
             pts = []
             for p in (ent.get("points") or [])[-5:]:
                 pts.append({"week_start": p.get("week_start"), "rank": p.get("rank")})
@@ -170,9 +268,15 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         grp["brand"] = brand
         grp["merchants"].add(t["name"])
 
+    block_warnings = []
     rankings_body = cat.get("rankings") or {}
-    rows = [r for r in (rankings_body.get("rankings") or []) if isinstance(r, dict)]
-    rows.sort(key=lambda r: (r.get("rank") if isinstance(r.get("rank"), int) else 999))
+    all_rows = [r for r in (rankings_body.get("rankings") or []) if isinstance(r, dict)]
+    rows, missing_rank_count = _sort_ranking_rows(all_rows)
+    if not all_rows:
+        block_warnings.append("이번 주 순위 응답이 비어 있어 AI 1위를 표시하지 않습니다.")
+    elif missing_rank_count:
+        block_warnings.append("순위 응답 %d건에 rank가 누락·비정상이라 점수·브랜드명 순으로 뒤에 정렬했습니다."
+                              % missing_rank_count)
 
     def brand_display(grp):
         return grp["brand"]["name"] if grp["brand"] else sorted(grp["merchants"])[0]
@@ -182,16 +286,18 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         mine = False
         my_amount = 0
         for grp in grouped.values():
-            if _row_matches_brand(r, grp["brand"]):
+            if _row_matches_brand(r, grp["brand"], rule):
                 mine = True
                 my_amount += grp["amount"]
+        rank = _to_rank(r.get("rank"))
+        previous_rank = _to_rank(r.get("previous_rank"))
         ranking_rows.append({
-            "rank": r.get("rank"),
+            "rank": rank,
             "name": r.get("name"),
             "slug": r.get("slug"),
             "score": r.get("score"),
-            "previous_rank": r.get("previous_rank"),
-            "delta": _delta(r.get("rank"), r.get("previous_rank")),
+            "previous_rank": previous_rank,
+            "delta": _delta(rank, previous_rank),
             "is_mine": mine,
             "my_amount": my_amount,
         })
@@ -199,8 +305,9 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
     top1 = ranking_rows[0] if ranking_rows else None
     top1_spend = 0
     if top1:
+        top1_row = {"slug": top1["slug"], "name": top1["name"]}
         for grp in grouped.values():
-            if _row_matches_brand({"slug": top1["slug"], "name": top1["name"]}, grp["brand"]):
+            if _row_matches_brand(top1_row, grp["brand"], rule):
                 top1_spend += grp["amount"]
     top3_spend = sum(r["my_amount"] for r in ranking_rows[:3])
 
@@ -209,7 +316,7 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         brand = grp["brand"]
         matched_row = None
         for r in ranking_rows:
-            if _row_matches_brand(r, brand):
+            if _row_matches_brand(r, brand, rule):
                 matched_row = r
                 break
         my_brands.append({
@@ -222,14 +329,25 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
             "previous_rank": matched_row["previous_rank"] if matched_row else None,
             "delta": matched_row["delta"] if matched_row else None,
             "in_ranking": bool(matched_row),
-            "trend": _history_points(cat.get("history") or {}, brand),
+            "trend": _history_points(cat.get("history") or {}, brand, rule),
         })
 
-    surface_leaders = _surface_leaders(cat.get("matrix") or {})
+    matrix = cat.get("matrix") or {}
+    surface_leaders = _surface_leaders(matrix)
+    if not (matrix.get("surfaces") or []):
+        block_warnings.append("matrix 표면 정보가 없어 서비스별 1위를 표시하지 않습니다.")
+    else:
+        unavailable = [s for s in surface_leaders if not s.get("available")]
+        if unavailable:
+            names = ", ".join(str(s.get("surface") or s.get("model_id") or "?")
+                             for s in unavailable)
+            block_warnings.append("측정된 언급이 0이거나 비어 있는 표면 %d곳(%s)은 1위로 표시하지 않습니다."
+                                  % (len(unavailable), names))
     distinct_leaders = []
     for s in surface_leaders:
-        if s["brand"] not in distinct_leaders:
-            distinct_leaders.append(s["brand"])
+        b = s.get("brand")
+        if b and b not in distinct_leaders:
+            distinct_leaders.append(b)
 
     citations_body = cat.get("citations") or {}
     top_domains = [{
@@ -271,6 +389,7 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         "methodology_version": cat.get("methodology_version") or "",
         "attribution": dict(ATTRIBUTION),
         "fixed_notice": FIXED_NOTICE,
+        "warnings": block_warnings,
     }
 
 
@@ -299,6 +418,7 @@ def build_report(transactions, snapshot: dict) -> dict:
 
     covered_blocks = []
     not_covered = []
+    block_warnings = []
     for cid, rule in RULE_BY_ID.items():
         txns = by_cid.get(cid) or []
         if not txns:
@@ -312,6 +432,8 @@ def build_report(transactions, snapshot: dict) -> dict:
         block = _my_category_block(cid, cats[cid], txns, rule)
         if block:
             block["share_of_total_pct"] = _pct(block["my_total"], total_expense)
+            for w in block.get("warnings") or []:
+                block_warnings.append("%s: %s" % (block["label"], w))
             covered_blocks.append(block)
 
     covered_blocks.sort(key=lambda b: -b["my_total"])
@@ -349,7 +471,7 @@ def build_report(transactions, snapshot: dict) -> dict:
             b = split_cats[0]
             parts = []
             for s in b["surface_leaders"][:6]:
-                parts.append("%s→%s" % (s["surface"], s["brand"]))
+                parts.append("%s→%s" % (s["surface"], s.get("brand") or "측정된 언급 없음"))
             insights.append(
                 "%s AI 서비스별 1위가 %d갈래로 갈렸습니다: %s"
                 % (_topic(b["label"]), len(b["distinct_surface_leaders"]), ", ".join(parts))
@@ -379,7 +501,7 @@ def build_report(transactions, snapshot: dict) -> dict:
                             "provider": m.get("provider"), "weight": m.get("weight")})
 
     sample = bool(snapshot.get("sample"))
-    warnings = []
+    warnings = list(block_warnings)
     for e in snapshot.get("errors") or []:
         label = e.get("label") or "공통"
         msg = e.get("message") or e.get("code") or "오류"

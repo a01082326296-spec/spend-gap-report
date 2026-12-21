@@ -354,14 +354,14 @@
     const surfaces = el('div', { class: 'block' },
       el('h4', {},
         'AI 서비스별 1위 ',
-        cat.surface_split
+        (cat.distinct_surface_leaders || []).length > 1
           ? el('span', { class: 'chip diff', text: cat.distinct_surface_leaders.length + '갈래' })
-          : el('span', { class: 'chip same', text: '한 곳' })
+          : el('span', { class: 'chip same', text: (cat.distinct_surface_leaders || []).length ? '한 곳' : '측정 없음' })
       ),
       el('div', { class: 'chips' },
         (cat.surface_leaders || []).map((s) =>
-          el('span', { class: 'chip' + (s.brand !== (top1 && top1.name) ? ' diff' : '') },
-            el('em', { text: s.surface }), ' → ', s.brand
+          el('span', { class: 'chip' + (s.brand ? (s.brand !== (top1 && top1.name) ? ' diff' : '') : ' muted') },
+            el('em', { text: s.surface }), ' → ', s.brand || s.label || '측정된 언급 없음'
           )
         )
       )
@@ -395,7 +395,7 @@
         )),
         el('tbody', {}, (cat.rankings || []).map((r) =>
           el('tr', { class: r.is_mine ? 'mine' : '' },
-            el('td', { class: 'num', text: String(r.rank) }),
+            el('td', { class: 'num', text: (r.rank === null || r.rank === undefined) ? '–' : String(r.rank) }),
             el('td', { text: r.name + (r.is_mine ? ' (내 소비)' : '') }),
             el('td', { class: 'num' }, deltaEl(r.delta, r.previous_rank)),
             el('td', { class: 'num', text: r.is_mine ? won(r.my_amount) : '-' })

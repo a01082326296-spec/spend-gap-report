@@ -143,17 +143,73 @@ def get_rule(category_id: str) -> dict:
     return rule
 
 
+_STRIP_PUNCT = set("()[]{}-_/·.,")
+
+
+def _is_ascii_alnum(ch: str) -> bool:
+    return len(ch) == 1 and ch.isascii() and ch.isalnum()
+
+
+def _compact_positions(raw: str) -> tuple[str, list[int]]:
+    """normalize_text와 같은 정규화를 하면서 원문 위치를 함께 남긴다.
+
+    'Starbucks Gangnam'처럼 공백 뒤에 영문 지점명이 붙어도 경계 검사가
+    원문의 공백을 기준으로 이뤄지도록 하기 위해서다.
+    """
+    chars, pos = [], []
+    for i, ch in enumerate(str(raw or "")):
+        for low in ch.lower():
+            if low.isspace() or low in _STRIP_PUNCT:
+                continue
+            chars.append(low)
+            pos.append(i)
+    return "".join(chars), pos
+
+
+def _safe_contains_compact(compact: str, pos: list[int], raw: str, needle: str) -> bool:
+    """정규화 문자열에서 별칭을 찾되, ASCII 영숫자 경계를 넘는 오매칭을 거부한다.
+
+    예: 'SKT 통신요금'의 'skt'는 통과하지만 그 안의 'kt'는 앞 글자가 's'(ASCII 영숫자)라
+    거부된다. 원문 기준 위치(pos)로 경계를 확인하므로 'Starbucks Gangnam'의
+    'starbucks'는 뒤가 공백이라 정상 통과한다.
+    """
+    if not compact or not needle:
+        return False
+    start = 0
+    n = len(needle)
+    while True:
+        i = compact.find(needle, start)
+        if i < 0:
+            return False
+        raw_first = pos[i]
+        raw_last = pos[i + n - 1]
+        left_ok = True
+        if _is_ascii_alnum(needle[0]):
+            j = raw_first - 1
+            if j >= 0 and raw[j].isascii() and raw[j].isalnum():
+                left_ok = False
+        right_ok = True
+        if _is_ascii_alnum(needle[-1]):
+            j = raw_last + 1
+            if j < len(raw) and raw[j].isascii() and raw[j].isalnum():
+                right_ok = False
+        if left_ok and right_ok:
+            return True
+        start = i + 1
+
+
 def match_rule(merchant_name: str):
     """상호명 하나를 카테고리 규칙에 매칭한다. 매칭 없으면 None."""
-    norm = normalize_text(merchant_name)
-    if not norm:
+    raw = str(merchant_name or "")
+    compact, pos = _compact_positions(raw)
+    if not compact:
         return None
     # 긴 키워드부터 확인해 '커피빈'이 '커피'보다 먼저 잡히게 한다.
     candidates = []
     for rule in CATEGORY_RULES:
         for kw in rule["keywords"]:
             nkw = normalize_text(kw)
-            if nkw and nkw in norm:
+            if nkw and _safe_contains_compact(compact, pos, raw, nkw):
                 candidates.append((len(nkw), rule))
     if not candidates:
         return None
@@ -161,35 +217,114 @@ def match_rule(merchant_name: str):
     return candidates[0][1]
 
 
+def _collect_brand_matches(value: str, rule: dict, include_slug: bool = False) -> list[tuple]:
+    """한 문자열을 규칙 브랜드마다 매칭해 브랜드별 최선의 후보를 모은다.
+
+    우선순위: 완전 일치(0) > 정규화 일치(1) > 별칭 부분 일치(2).
+    같은 브랜드 안에서는 더 높은 우선순위, 부분 일치는 더 긴 별칭이 이긴다.
+    """
+    raw = str(value or "").strip()
+    if not raw or not rule:
+        return []
+    raw_low = raw.casefold()
+    compact, pos = _compact_positions(raw)
+    if not compact:
+        return []
+    per_brand = {}
+    for brand in rule.get("brands") or []:
+        terms = []
+        if include_slug and brand.get("slug"):
+            terms.append(("slug", brand["slug"]))
+        if brand.get("name"):
+            terms.append(("name", brand["name"]))
+        for alias in brand.get("aliases") or []:
+            terms.append(("alias", alias))
+        best = None
+        for kind, term in terms:
+            term_raw = str(term or "").strip()
+            nterm = normalize_text(term_raw)
+            if not nterm:
+                continue
+            if term_raw.casefold() == raw_low:
+                tier = 0  # 완전 일치
+            elif nterm == compact:
+                tier = 1  # 정규화 일치
+            elif kind != "slug" and _safe_contains_compact(compact, pos, raw, nterm):
+                tier = 2  # 별칭 부분 일치(ASCII 경계 검사 포함)
+            else:
+                continue
+            cand = (tier, -len(nterm), kind, term_raw)
+            if best is None or cand < best[0]:
+                best = (cand, brand, kind, term_raw)
+        if best is not None:
+            key = brand.get("slug") or brand.get("name") or id(brand)
+            per_brand[key] = best
+    return list(per_brand.values())
+
+
+def _best_brand_match(value: str, rule: dict, include_slug: bool = False) -> dict:
+    matches = _collect_brand_matches(value, rule, include_slug=include_slug)
+    if not matches:
+        return {"brand": None, "tier": None, "matched": None, "ambiguous": []}
+    matches.sort(key=lambda m: (m[0][0], m[0][1],
+                                str(m[1].get("slug") or m[1].get("name") or "")))
+    best = matches[0]
+    tied = [m for m in matches if m[0][0] == best[0][0] and m[0][1] == best[0][1]]
+    if len(tied) > 1:
+        # 같은 우선순위·같은 길이로 복수 브랜드가 걸리면 순서로 추측하지 않고 충돌로 처리한다.
+        return {"brand": None, "tier": None, "matched": None,
+                "ambiguous": [m[1].get("name") or m[1].get("slug") or "?" for m in tied]}
+    return {"brand": best[1], "tier": best[0][0], "matched": best[3], "ambiguous": []}
+
+
+def match_brand_detail(merchant_name: str, rule: dict) -> dict:
+    """상호명 매칭 결과를 우선순위(tier)·근거·충돌 후보까지 돌려준다."""
+    return _best_brand_match(merchant_name, rule, include_slug=False)
+
+
 def match_brand(merchant_name: str, rule: dict):
-    """상호명을 해당 카테고리의 브랜드 별칭에 매칭한다. 매칭 없으면 None."""
-    norm = normalize_text(merchant_name)
-    best = None
-    for brand in rule.get("brands", []):
-        for alias in brand.get("aliases", []):
-            nalias = normalize_text(alias)
-            if nalias and nalias in norm:
-                if best is None or len(nalias) > best[0]:
-                    best = (len(nalias), brand)
-    return best[1] if best else None
+    """상호명을 해당 카테고리의 브랜드에 매칭한다. 매칭 없거나 충돌이면 None."""
+    return match_brand_detail(merchant_name, rule)["brand"]
 
 
 def match_brand_name(brand_name: str, rule: dict):
     """GenRank 순위 응답의 브랜드 이름을 내 규칙의 브랜드에 맞춘다(표시 이름 매칭용).
 
-    짧은 이름(SKT·KT)의 부분 문자열 오인을 피하기 위해 정확 일치와 3글자 이상 접두 일치만 본다.
+    짧은 이름(SKT·KT)의 부분 문자열 오인을 피하기 위해 경계 검사를 적용하고,
+    복수 후보가 같은 우선순위로 충돌하면 추측하지 않고 None을 돌려준다.
     """
-    norm = normalize_text(brand_name)
-    if not norm:
-        return None
-    for brand in rule.get("brands", []):
-        for name in [brand["name"]] + list(brand.get("aliases", [])):
-            if normalize_text(name) == norm:
-                return brand
-    if len(norm) >= 3:
-        for brand in rule.get("brands", []):
-            for name in [brand["name"]] + list(brand.get("aliases", [])):
-                nn = normalize_text(name)
-                if len(nn) >= 3 and norm.startswith(nn):
-                    return brand
-    return None
+    return match_brand_detail(brand_name, rule)["brand"]
+
+
+def match_row_brand_detail(row: dict, rule: dict) -> dict:
+    """GenRank 순위·이력 행(slug·name)을 규칙 브랜드 하나로 매칭한다.
+
+    slug와 name이 서로 다른 브랜드를 가리키거나 어느 한쪽이 충돌하면 None.
+    """
+    if not isinstance(row, dict) or not rule:
+        return {"brand": None, "tier": None, "matched": None, "ambiguous": []}
+    by_slug = _best_brand_match(str(row.get("slug") or ""), rule, include_slug=True)
+    by_name = _best_brand_match(str(row.get("name") or ""), rule, include_slug=False)
+    ambiguous = list(dict.fromkeys((by_slug.get("ambiguous") or [])
+                                   + (by_name.get("ambiguous") or [])))
+    if ambiguous:
+        return {"brand": None, "tier": None, "matched": None, "ambiguous": ambiguous}
+    sb, nb = by_slug.get("brand"), by_name.get("brand")
+    if sb is not None and nb is not None:
+        if (sb.get("slug") or sb.get("name")) != (nb.get("slug") or nb.get("name")):
+            return {"brand": None, "tier": None, "matched": None,
+                    "ambiguous": [sb.get("name") or sb.get("slug"), nb.get("name") or nb.get("slug")]}
+        # 같은 브랜드면 더 높은 우선순위(작은 tier) 근거를 쓴다.
+        if (by_slug.get("tier") if by_slug.get("tier") is not None else 9) <= \
+                (by_name.get("tier") if by_name.get("tier") is not None else 9):
+            return by_slug
+        return by_name
+    pick = by_slug if sb is not None else by_name
+    if pick.get("brand") is None:
+        return {"brand": None, "tier": None, "matched": None, "ambiguous": []}
+    return pick
+
+
+def match_row_brand(row: dict, rule: dict):
+    """GenRank 순위·이력 행(slug·name)을 규칙 브랜드에 매칭한다. 충돌이면 None."""
+    return match_row_brand_detail(row, rule)["brand"]

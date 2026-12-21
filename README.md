@@ -23,6 +23,7 @@
 - **합성 데모 120건** 버튼 하나로 로그인 없이 전체 흐름을 체험할 수 있습니다.
 - **CSV·TSV·문자(카드 승인 알림) 파서**: 파일 업로드 또는 붙여넣기로 내 소비 내역을 읽습니다. 입력 내용은 요청 안에서만 처리하고 어디에도 저장하지 않습니다.
 - **오류·빈 결과 처리**: 429(남은 초 표시), 503(직전 주 스냅샷 또는 안내), 404 `WEEK_NOT_MEASURED`, 카테고리 미매칭 지출("기타")을 화면에 그대로 알려 줍니다.
+- **경계 케이스 방어**: ① 동률·누락 `rank`는 `rank` 오름차순 → `score` 내림차순 → 브랜드명 사전순으로 결정적 정렬하고, `rank` 누락 행은 뒤로 보내며 `warnings`에 경고를 남깁니다. ② 빈 표면이나 모든 브랜드 `mentions`가 0인 표면은 첫 행을 1위로 쓰지 않고 `brand: null`·`측정된 언급 없음`으로 표시합니다. ③ 브랜드 매칭은 완전 일치 > 정규화 일치 > 별칭(ASCII 경계 검사) 순이며, 복수 브랜드가 같은 우선순위로 충돌하면 추측하지 않고 어느 쪽에도 귀속하지 않습니다.
 - **모바일 반응형**: 360px 폭부터 읽고 누를 수 있게 구성했습니다.
 
 ---
@@ -138,7 +139,7 @@ genrank-2027/
 ├── scripts/gen_demo_transactions.py
 ├── templates/index.html
 ├── static/styles.css, static/app.js
-├── tests/                  # pytest 41개
+├── tests/                  # pytest 54개
 ├── requirements.txt, .env.example, .gitignore
 └── README.md
 ```
@@ -150,7 +151,7 @@ genrank-2027/
 ```bash
 cd work/genrank-2027
 python3 -m pytest -q
-# 41 passed
+# 54 passed
 ```
 
 - `test_parser.py`: 헤더 있는 CSV/TSV, 금액·날짜 형식, 카드 승인 문자, 취소·입금 제외, 중복 제거
@@ -159,6 +160,7 @@ python3 -m pytest -q
 - `test_report.py`: 매핑(SKT↔KT 오인 방지 포함), 데모 120건 리포트, 스냅샷 범위 제한, 입력 검증
 - `test_api.py`: 화면 필수 문구, `/api/*` 전 경로, 실 API 모드 오류 시 키 비노출
 - `test_guards.py`: 키·연락처 패턴 0건, 데모 120건, 필수 고지·출처 문구
+- `test_edge_cases.py`: 동률·누락 `rank` 결정적 정렬/경고, 빈 표면·전부 0 `mentions`, 빈 순위 응답, slug/별칭 우선순위·경계·충돌 방어
 
 ---
 
