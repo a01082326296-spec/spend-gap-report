@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="내 소비 내역을 GenRank.com의 주간 AI 추천 순위에 비추어, AI 6곳이 꼽은 1위 브랜드와 내 지출의 격차를 보여 주는 리포트.">
+  <title>소비 격차 리포트 — AI가 고른 1위, 나는 어디에 썼나</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f3a5f'/%3E%3Cpath d='M14 44V20h8l10 14 10-14h8v24h-7V31L33 44h-2L21 31v13z' fill='%23fff'/%3E%3C/svg%3E">
+</head>
+<body>
+  <a class="skip-link" href="#main">본문으로 건너뛰기</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">소</span>
+        <span class="brand-name">소비 격차 리포트</span>
+        <span class="brand-sub">GenRank API v2</span>
+      </div>
+      <div class="badges">
+        <span id="modeBadge" class="badge badge-mode" title="데이터 모드">확인 중…</span>
+        <span id="weekBadge" class="badge" title="측정 주 (일요일 00:00 KST 시작)">측정 주 확인 중…</span>
+      </div>
+    </div>
+  </header>
+
+  <div class="notice-bar" role="note">
+    <strong>고지</strong>
+    <span>AI 추천 언급 순위이며 품질·판매 순위 아님</span>
+    <span class="notice-sep" aria-hidden="true">·</span>
+    <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>
+  </div>
+
+  <main id="main" class="wrap">
+    <section class="hero" aria-labelledby="heroTitle">
+      <p class="eyebrow">소비 내역 × AI 추천 브랜드 순위</p>
+      <h1 id="heroTitle">AI가 고른 1위, 나는 어디에 썼나</h1>
+      <p class="hero-desc">
+        카드값을 보다가 “이 카테고리에서 AI는 뭘 1등으로 추천할까” 궁금해진 적 있나요?
+        내 소비 내역(합성 데모 120건 또는 CSV·문자)을 넣으면, <strong>GenRank.com의 주간 AI 추천 순위</strong>와
+        내 실제 지출이 카테고리마다 얼마나 어긋나는지 30초 안에 보여 줍니다.
+      </p>
+
+      <div class="input-panel">
+        <div class="input-actions">
+          <button id="btnDemo" type="button" class="btn primary">합성 데모 120건 불러오기</button>
+          <label class="btn file-btn" for="fileInput">
+            CSV·TSV 파일 선택
+            <input id="fileInput" type="file" accept=".csv,.tsv,.txt,text/csv,text/plain" hidden>
+          </label>
+          <a class="btn ghost" href="/api/sample-csv" download>CSV 예시 내려받기</a>
+        </div>
+
+        <details class="sms-box">
+          <summary>문자·카드 승인 알림 붙여넣기</summary>
+          <p class="hint">카드 승인 문자를 한 줄에 하나씩 붙여넣으세요. 입력한 내용은 이 요청에서만 처리되고 저장되지 않습니다.</p>
+          <textarea id="smsInput" rows="5" spellcheck="false"
+                    placeholder="예) [Web발신] [데모카드] 12/18 09:10 (일시불) 카페 온도 4,500원"></textarea>
+          <div class="row-end">
+            <button id="btnParseSms" type="button" class="btn">문자 파싱</button>
+          </div>
+        </details>
+
+        <div id="txSummary" class="tx-summary" aria-live="polite">아직 불러온 내역이 없습니다. 합성 데모를 불러오거나 파일·문자를 넣어 주세요.</div>
+
+        <div class="row-end">
+          <button id="btnReport" type="button" class="btn primary big" disabled>격차 리포트 만들기</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="banners" class="banners" aria-live="polite"></div>
+    <div id="loading" class="loading" hidden role="status" aria-live="polite">
+      <span class="spinner" aria-hidden="true"></span>
+      <span id="loadingText">주간 스냅샷과 내 소비를 맞춰 보는 중…</span>
+    </div>
+    <div id="errorBox" class="error-box" hidden role="alert"></div>
+
+    <section id="report" class="report" hidden aria-labelledby="reportTitle">
+      <h2 id="reportTitle" class="section-title">격차 리포트</h2>
+      <div id="summaryCards" class="summary-grid"></div>
+      <div id="insights" class="insight-box"></div>
+      <h2 class="section-title">카테고리별 격차</h2>
+      <div id="categoryCards" class="card-grid"></div>
+      <div id="extraCards" class="card-grid"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="footer-inner">
+      <p>
+        <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>
+        <span aria-hidden="true">·</span>
+        <span id="footerWeek">측정 주 확인 중</span>
+        <span aria-hidden="true">·</span>
+        <span>AI 추천 언급 순위이며 품질·판매 순위 아님</span>
+      </p>
+      <p class="footer-note">
+        본 서비스는 GenRank.com과 별개로 만든 독립 프로토타입입니다. 합성 데모는 실제 소비 내역이 아닙니다.
+        API 키는 서버 환경변수로만 보관하며 브라우저로 내려보내지 않습니다.
+      </p>
+    </div>
+  </footer>
+
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

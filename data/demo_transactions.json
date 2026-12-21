@@ -1,0 +1,1216 @@
+{
+ "meta": {
+  "label": "합성 데모 120건",
+  "note": "실제 소비 내역이 아닌 가상의 3개월 샘플입니다. 개인정보가 포함되지 않았습니다.",
+  "count": 120,
+  "currency": "KRW",
+  "period": {
+   "from": "2026-10-01",
+   "to": "2026-12-18"
+  },
+  "total_expense": 3546200,
+  "generated_by": "scripts/gen_demo_transactions.py (seed=20261220)"
+ },
+ "items": [
+  {
+   "date": "2026-10-01",
+   "time": "17:28",
+   "name": "쿠팡",
+   "amount": 52700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-001"
+  },
+  {
+   "date": "2026-10-02",
+   "time": "16:24",
+   "name": "컴포즈커피",
+   "amount": 3900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-002"
+  },
+  {
+   "date": "2026-10-04",
+   "time": "07:42",
+   "name": "메가커피",
+   "amount": 2400,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-003"
+  },
+  {
+   "date": "2026-10-04",
+   "time": "10:54",
+   "name": "컴포즈커피",
+   "amount": 3900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-004"
+  },
+  {
+   "date": "2026-10-05",
+   "time": "18:42",
+   "name": "배달의민족",
+   "amount": 32300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-005"
+  },
+  {
+   "date": "2026-10-06",
+   "time": "17:57",
+   "name": "CGV",
+   "amount": 22600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-006"
+  },
+  {
+   "date": "2026-10-07",
+   "time": "18:18",
+   "name": "메가커피",
+   "amount": 2600,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-007"
+  },
+  {
+   "date": "2026-10-08",
+   "time": "20:54",
+   "name": "무신사 스탠다드",
+   "amount": 37700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-008"
+  },
+  {
+   "date": "2026-10-09",
+   "time": "16:54",
+   "name": "요기요",
+   "amount": 17400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-009"
+  },
+  {
+   "date": "2026-10-09",
+   "time": "21:04",
+   "name": "SPAO",
+   "amount": 38700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-010"
+  },
+  {
+   "date": "2026-10-10",
+   "time": "10:47",
+   "name": "쿠팡이츠",
+   "amount": 30800,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-011"
+  },
+  {
+   "date": "2026-10-10",
+   "time": "11:13",
+   "name": "메가커피",
+   "amount": 3500,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-012"
+  },
+  {
+   "date": "2026-10-11",
+   "time": "08:17",
+   "name": "쿠팡이츠",
+   "amount": 30500,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-013"
+  },
+  {
+   "date": "2026-10-12",
+   "time": "08:29",
+   "name": "11번가",
+   "amount": 32600,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-014"
+  },
+  {
+   "date": "2026-10-12",
+   "time": "12:17",
+   "name": "무신사 스탠다드",
+   "amount": 30700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-015"
+  },
+  {
+   "date": "2026-10-12",
+   "time": "16:08",
+   "name": "스타벅스",
+   "amount": 6700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-016"
+  },
+  {
+   "date": "2026-10-12",
+   "time": "19:07",
+   "name": "탑텐",
+   "amount": 21700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-017"
+  },
+  {
+   "date": "2026-10-13",
+   "time": "08:53",
+   "name": "컴포즈커피",
+   "amount": 3900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-018"
+  },
+  {
+   "date": "2026-10-13",
+   "time": "16:09",
+   "name": "네이버쇼핑",
+   "amount": 31400,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-019"
+  },
+  {
+   "date": "2026-10-13",
+   "time": "17:12",
+   "name": "쿠팡",
+   "amount": 61000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-020"
+  },
+  {
+   "date": "2026-10-13",
+   "time": "17:17",
+   "name": "탑텐",
+   "amount": 25100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-021"
+  },
+  {
+   "date": "2026-10-14",
+   "time": "19:38",
+   "name": "무신사 스탠다드",
+   "amount": 60100,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-022"
+  },
+  {
+   "date": "2026-10-15",
+   "time": "09:20",
+   "name": "쿠팡이츠",
+   "amount": 28100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-023"
+  },
+  {
+   "date": "2026-10-15",
+   "time": "10:01",
+   "name": "컴포즈커피",
+   "amount": 3400,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-024"
+  },
+  {
+   "date": "2026-10-16",
+   "time": "08:23",
+   "name": "G마켓",
+   "amount": 20100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-025"
+  },
+  {
+   "date": "2026-10-16",
+   "time": "12:11",
+   "name": "노스페이스",
+   "amount": 144300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-026"
+  },
+  {
+   "date": "2026-10-16",
+   "time": "12:37",
+   "name": "유튜브 프리미엄",
+   "amount": 14900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-027"
+  },
+  {
+   "date": "2026-10-16",
+   "time": "18:49",
+   "name": "쿠팡이츠",
+   "amount": 23200,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-028"
+  },
+  {
+   "date": "2026-10-17",
+   "time": "15:59",
+   "name": "디즈니+",
+   "amount": 9900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-029"
+  },
+  {
+   "date": "2026-10-17",
+   "time": "18:03",
+   "name": "KT 통신요금",
+   "amount": 55000,
+   "type": "expense",
+   "method": "데모 계좌이체",
+   "memo": "",
+   "id": "demo-030"
+  },
+  {
+   "date": "2026-10-18",
+   "time": "15:59",
+   "name": "컴포즈커피",
+   "amount": 3800,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-031"
+  },
+  {
+   "date": "2026-10-19",
+   "time": "07:38",
+   "name": "이디야커피",
+   "amount": 4400,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-032"
+  },
+  {
+   "date": "2026-10-20",
+   "time": "15:43",
+   "name": "다이소",
+   "amount": 8300,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-033"
+  },
+  {
+   "date": "2026-10-20",
+   "time": "18:00",
+   "name": "넷플릭스",
+   "amount": 13500,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-034"
+  },
+  {
+   "date": "2026-10-20",
+   "time": "20:51",
+   "name": "리바이스",
+   "amount": 102900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-035"
+  },
+  {
+   "date": "2026-10-21",
+   "time": "10:28",
+   "name": "SPAO",
+   "amount": 31700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-036"
+  },
+  {
+   "date": "2026-10-22",
+   "time": "13:03",
+   "name": "이디야커피",
+   "amount": 4300,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-037"
+  },
+  {
+   "date": "2026-10-22",
+   "time": "14:48",
+   "name": "엔젤스 노래방",
+   "amount": 8900,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-038"
+  },
+  {
+   "date": "2026-10-23",
+   "time": "09:59",
+   "name": "노스페이스",
+   "amount": 148600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-039"
+  },
+  {
+   "date": "2026-10-23",
+   "time": "17:56",
+   "name": "배달의민족",
+   "amount": 32100,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-040"
+  },
+  {
+   "date": "2026-10-24",
+   "time": "21:26",
+   "name": "다이소",
+   "amount": 6200,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-041"
+  },
+  {
+   "date": "2026-10-25",
+   "time": "13:24",
+   "name": "요기요",
+   "amount": 26300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-042"
+  },
+  {
+   "date": "2026-10-26",
+   "time": "16:39",
+   "name": "다이소",
+   "amount": 9800,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-043"
+  },
+  {
+   "date": "2026-10-28",
+   "time": "07:19",
+   "name": "11번가",
+   "amount": 47300,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-044"
+  },
+  {
+   "date": "2026-10-28",
+   "time": "18:45",
+   "name": "탑텐",
+   "amount": 15700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-045"
+  },
+  {
+   "date": "2026-10-29",
+   "time": "13:48",
+   "name": "교보문고",
+   "amount": 22800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-046"
+  },
+  {
+   "date": "2026-10-30",
+   "time": "09:53",
+   "name": "메가커피",
+   "amount": 2800,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-047"
+  },
+  {
+   "date": "2026-10-30",
+   "time": "20:06",
+   "name": "젝시믹스",
+   "amount": 74700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-048"
+  },
+  {
+   "date": "2026-10-30",
+   "time": "20:34",
+   "name": "메가커피",
+   "amount": 2700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-049"
+  },
+  {
+   "date": "2026-10-31",
+   "time": "12:47",
+   "name": "올리브영",
+   "amount": 24400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-050"
+  },
+  {
+   "date": "2026-10-31",
+   "time": "17:49",
+   "name": "쿠팡",
+   "amount": 32900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-051"
+  },
+  {
+   "date": "2026-10-31",
+   "time": "18:09",
+   "name": "리바이스",
+   "amount": 66800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-052"
+  },
+  {
+   "date": "2026-10-31",
+   "time": "20:15",
+   "name": "컴포즈커피",
+   "amount": 3900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-053"
+  },
+  {
+   "date": "2026-11-01",
+   "time": "10:25",
+   "name": "카페 온도",
+   "amount": 6600,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-054"
+  },
+  {
+   "date": "2026-11-01",
+   "time": "19:04",
+   "name": "쿠팡",
+   "amount": 45200,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-055"
+  },
+  {
+   "date": "2026-11-02",
+   "time": "12:23",
+   "name": "G마켓",
+   "amount": 23000,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-056"
+  },
+  {
+   "date": "2026-11-02",
+   "time": "19:49",
+   "name": "메가커피",
+   "amount": 2400,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-057"
+  },
+  {
+   "date": "2026-11-03",
+   "time": "11:57",
+   "name": "쿠팡",
+   "amount": 43400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-058"
+  },
+  {
+   "date": "2026-11-04",
+   "time": "14:30",
+   "name": "올리브영",
+   "amount": 44300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-059"
+  },
+  {
+   "date": "2026-11-05",
+   "time": "12:08",
+   "name": "컴포즈커피",
+   "amount": 3900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-060"
+  },
+  {
+   "date": "2026-11-06",
+   "time": "12:02",
+   "name": "배달의민족",
+   "amount": 24100,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-061"
+  },
+  {
+   "date": "2026-11-07",
+   "time": "10:51",
+   "name": "스타벅스",
+   "amount": 6600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-062"
+  },
+  {
+   "date": "2026-11-07",
+   "time": "13:36",
+   "name": "스타벅스",
+   "amount": 5900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-063"
+  },
+  {
+   "date": "2026-11-07",
+   "time": "14:59",
+   "name": "나이키",
+   "amount": 145000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-064"
+  },
+  {
+   "date": "2026-11-08",
+   "time": "08:24",
+   "name": "11번가",
+   "amount": 35100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-065"
+  },
+  {
+   "date": "2026-11-08",
+   "time": "13:29",
+   "name": "교보문고",
+   "amount": 20400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-066"
+  },
+  {
+   "date": "2026-11-09",
+   "time": "08:54",
+   "name": "배달의민족",
+   "amount": 30800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-067"
+  },
+  {
+   "date": "2026-11-09",
+   "time": "09:13",
+   "name": "KT 통신요금",
+   "amount": 55000,
+   "type": "expense",
+   "method": "데모 계좌이체",
+   "memo": "",
+   "id": "demo-068"
+  },
+  {
+   "date": "2026-11-09",
+   "time": "11:00",
+   "name": "메가커피",
+   "amount": 2000,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-069"
+  },
+  {
+   "date": "2026-11-10",
+   "time": "09:29",
+   "name": "티빙",
+   "amount": 7900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-070"
+  },
+  {
+   "date": "2026-11-10",
+   "time": "11:28",
+   "name": "나이키",
+   "amount": 86900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-071"
+  },
+  {
+   "date": "2026-11-11",
+   "time": "09:37",
+   "name": "컴포즈커피",
+   "amount": 3100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-072"
+  },
+  {
+   "date": "2026-11-12",
+   "time": "16:40",
+   "name": "유튜브 프리미엄",
+   "amount": 14900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-073"
+  },
+  {
+   "date": "2026-11-14",
+   "time": "21:42",
+   "name": "디즈니+",
+   "amount": 9900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-074"
+  },
+  {
+   "date": "2026-11-14",
+   "time": "22:06",
+   "name": "교보문고",
+   "amount": 22600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-075"
+  },
+  {
+   "date": "2026-11-15",
+   "time": "08:45",
+   "name": "투썸플레이스",
+   "amount": 7500,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-076"
+  },
+  {
+   "date": "2026-11-15",
+   "time": "12:49",
+   "name": "쿠팡",
+   "amount": 28000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-077"
+  },
+  {
+   "date": "2026-11-15",
+   "time": "17:20",
+   "name": "스타벅스",
+   "amount": 6700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-078"
+  },
+  {
+   "date": "2026-11-16",
+   "time": "07:19",
+   "name": "카페 온도",
+   "amount": 4700,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-079"
+  },
+  {
+   "date": "2026-11-17",
+   "time": "07:44",
+   "name": "배달의민족",
+   "amount": 29300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-080"
+  },
+  {
+   "date": "2026-11-17",
+   "time": "11:26",
+   "name": "메가커피",
+   "amount": 2100,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-081"
+  },
+  {
+   "date": "2026-11-19",
+   "time": "22:00",
+   "name": "무신사 스탠다드",
+   "amount": 41400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-082"
+  },
+  {
+   "date": "2026-11-20",
+   "time": "16:08",
+   "name": "투썸플레이스",
+   "amount": 8100,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-083"
+  },
+  {
+   "date": "2026-11-21",
+   "time": "20:03",
+   "name": "SPAO",
+   "amount": 25700,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-084"
+  },
+  {
+   "date": "2026-11-22",
+   "time": "21:19",
+   "name": "쿠팡",
+   "amount": 34900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-085"
+  },
+  {
+   "date": "2026-11-23",
+   "time": "17:37",
+   "name": "네이버쇼핑",
+   "amount": 25400,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-086"
+  },
+  {
+   "date": "2026-11-25",
+   "time": "11:16",
+   "name": "요기요",
+   "amount": 19700,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-087"
+  },
+  {
+   "date": "2026-11-25",
+   "time": "18:12",
+   "name": "배달의민족",
+   "amount": 30000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-088"
+  },
+  {
+   "date": "2026-11-25",
+   "time": "18:54",
+   "name": "쿠팡",
+   "amount": 52600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-089"
+  },
+  {
+   "date": "2026-11-26",
+   "time": "10:49",
+   "name": "웨이브",
+   "amount": 7900,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-090"
+  },
+  {
+   "date": "2026-11-26",
+   "time": "20:08",
+   "name": "배달의민족",
+   "amount": 25900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-091"
+  },
+  {
+   "date": "2026-11-29",
+   "time": "08:36",
+   "name": "배달의민족",
+   "amount": 21400,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-092"
+  },
+  {
+   "date": "2026-11-30",
+   "time": "09:40",
+   "name": "CGV",
+   "amount": 17600,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-093"
+  },
+  {
+   "date": "2026-11-30",
+   "time": "16:19",
+   "name": "배달의민족",
+   "amount": 25900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-094"
+  },
+  {
+   "date": "2026-11-30",
+   "time": "16:20",
+   "name": "메가커피",
+   "amount": 2500,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-095"
+  },
+  {
+   "date": "2026-11-30",
+   "time": "21:14",
+   "name": "넷플릭스",
+   "amount": 13500,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-096"
+  },
+  {
+   "date": "2026-12-01",
+   "time": "12:17",
+   "name": "리바이스",
+   "amount": 117000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-097"
+  },
+  {
+   "date": "2026-12-02",
+   "time": "07:10",
+   "name": "엔젤스 노래방",
+   "amount": 12000,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-098"
+  },
+  {
+   "date": "2026-12-02",
+   "time": "08:55",
+   "name": "젝시믹스",
+   "amount": 44000,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-099"
+  },
+  {
+   "date": "2026-12-02",
+   "time": "10:28",
+   "name": "CGV",
+   "amount": 23000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-100"
+  },
+  {
+   "date": "2026-12-02",
+   "time": "14:24",
+   "name": "나이키",
+   "amount": 128300,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-101"
+  },
+  {
+   "date": "2026-12-03",
+   "time": "08:11",
+   "name": "메가커피",
+   "amount": 2800,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-102"
+  },
+  {
+   "date": "2026-12-03",
+   "time": "13:22",
+   "name": "올리브영",
+   "amount": 21800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-103"
+  },
+  {
+   "date": "2026-12-03",
+   "time": "21:09",
+   "name": "G마켓",
+   "amount": 15500,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-104"
+  },
+  {
+   "date": "2026-12-04",
+   "time": "07:34",
+   "name": "네이버쇼핑",
+   "amount": 35300,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-105"
+  },
+  {
+   "date": "2026-12-05",
+   "time": "16:51",
+   "name": "노스페이스",
+   "amount": 120000,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-106"
+  },
+  {
+   "date": "2026-12-09",
+   "time": "16:03",
+   "name": "다이소",
+   "amount": 5600,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-107"
+  },
+  {
+   "date": "2026-12-10",
+   "time": "22:14",
+   "name": "메가커피",
+   "amount": 2300,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-108"
+  },
+  {
+   "date": "2026-12-12",
+   "time": "11:30",
+   "name": "넷플릭스",
+   "amount": 13500,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-109"
+  },
+  {
+   "date": "2026-12-12",
+   "time": "14:13",
+   "name": "쿠팡",
+   "amount": 28800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-110"
+  },
+  {
+   "date": "2026-12-14",
+   "time": "11:07",
+   "name": "무신사 스탠다드",
+   "amount": 37900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-111"
+  },
+  {
+   "date": "2026-12-15",
+   "time": "13:08",
+   "name": "KT 통신요금",
+   "amount": 55000,
+   "type": "expense",
+   "method": "데모 계좌이체",
+   "memo": "",
+   "id": "demo-112"
+  },
+  {
+   "date": "2026-12-16",
+   "time": "21:17",
+   "name": "쿠팡이츠",
+   "amount": 31200,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-113"
+  },
+  {
+   "date": "2026-12-17",
+   "time": "09:47",
+   "name": "메가커피",
+   "amount": 2000,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-114"
+  },
+  {
+   "date": "2026-12-17",
+   "time": "14:06",
+   "name": "무신사 스탠다드",
+   "amount": 76100,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-115"
+  },
+  {
+   "date": "2026-12-17",
+   "time": "15:33",
+   "name": "CGV",
+   "amount": 15800,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-116"
+  },
+  {
+   "date": "2026-12-18",
+   "time": "07:03",
+   "name": "젝시믹스",
+   "amount": 43400,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-117"
+  },
+  {
+   "date": "2026-12-18",
+   "time": "08:34",
+   "name": "네이버쇼핑",
+   "amount": 36400,
+   "type": "expense",
+   "method": "데모 카카오페이",
+   "memo": "",
+   "id": "demo-118"
+  },
+  {
+   "date": "2026-12-18",
+   "time": "14:34",
+   "name": "SPAO",
+   "amount": 30900,
+   "type": "expense",
+   "method": "데모 체크카드",
+   "memo": "",
+   "id": "demo-119"
+  },
+  {
+   "date": "2026-12-18",
+   "time": "22:20",
+   "name": "배달의민족",
+   "amount": 31900,
+   "type": "expense",
+   "method": "데모 신용카드",
+   "memo": "",
+   "id": "demo-120"
+  }
+ ]
+}

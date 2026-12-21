@@ -1,0 +1,204 @@
+# 소비 격차 리포트 — AI가 고른 1위, 나는 어디에 썼나
+
+카드값을 보다가 "이 카테고리에서 AI는 뭘 1등으로 추천할까" 궁금해진 사람이, 내 소비 내역(합성 데모 또는 CSV·문자)을 넣고 30초 안에 **AI 6곳이 이번 주 1위로 꼽은 브랜드와 내 실제 지출의 격차**를 확인할 때 여는 웹서비스입니다. 지금은 카테고리마다 직접 검색해야 하지만, 이 서비스는 GenRank.com의 주간 AI 추천 순위를 내 소비와 자동으로 맞춰 보여 줍니다.
+
+> 고정 고지: **AI 추천 언급 순위이며 품질·판매 순위 아님** · **출처: GenRank.com**
+
+---
+
+## 1. 무엇을 보여 주나
+
+내 소비 내역을 카테고리 6종(커피 전문점·음식 배달·밀키트·이커머스·쇼핑·패션·의류·OTT 스트리밍·통신)에 매핑한 뒤, 카테고리마다 다음을 한 장의 카드로 비교합니다.
+
+| # | 화면 요소 | 쓰는 GenRank API v2 데이터 |
+|---|---|---|
+| 1 | **AI 종합 1위 vs 내 소비**: AI 6곳이 1위로 꼽은 브랜드, 그 브랜드에 내가 쓴 금액·비중, 상위 3개 브랜드 비중 | `GET /categories/{key}/rankings` (`rank`, `previous_rank`, `score`) |
+| 2 | **AI 서비스별 1위 차이**: ChatGPT·네이버 AI 브리핑·네이버 AI탭·Claude·Gemini·구글 AI 개요가 각각 가장 많이 언급한 브랜드(언급 수 기준)와 갈림 표시 | `GET /categories/{key}/matrix` (표면별 `mentions`·`trials`) |
+| 3 | **주간 순위 변동**: 내 소비 브랜드의 이번 주 순위 변화(▲/▼/–)와 최근 5주 추이 | `rankings.previous_rank`, `GET /categories/{key}/history` |
+| 4 | **답변에 인용된 출처**: 카테고리 답변이 인용한 상위 도메인과 응답 수 | `GET /categories/{key}/citations` |
+| 5 | **측정 주·출처·고지**: 모든 카드에 측정 주(`week_start`)와 `출처: GenRank.com` 고정 표시 | `rankings.week_start`, `previous_week`, `methodology_version` |
+
+그 밖에:
+
+- **합성 데모 120건** 버튼 하나로 로그인 없이 전체 흐름을 체험할 수 있습니다.
+- **CSV·TSV·문자(카드 승인 알림) 파서**: 파일 업로드 또는 붙여넣기로 내 소비 내역을 읽습니다. 입력 내용은 요청 안에서만 처리하고 어디에도 저장하지 않습니다.
+- **오류·빈 결과 처리**: 429(남은 초 표시), 503(직전 주 스냅샷 또는 안내), 404 `WEEK_NOT_MEASURED`, 카테고리 미매칭 지출("기타")을 화면에 그대로 알려 줍니다.
+- **모바일 반응형**: 360px 폭부터 읽고 누를 수 있게 구성했습니다.
+
+---
+
+## 2. 빠른 실행
+
+```bash
+cd work/genrank-2027
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+
+# 1) 키 없이 샘플 모드로 바로 실행
+python3 app.py
+# → http://127.0.0.1:5000
+
+# 2) 실 API 모드 (GenRank API v2 키 발급 후)
+cp .env.example .env
+# .env 에 GENRANK_API_KEY=... 를 적은 뒤
+python3 snapshot_cli.py --refresh   # 주간 스냅샷 미리 받기(권장)
+python3 app.py
+```
+
+- `GENRANK_API_KEY`가 비어 있으면 자동으로 **샘플 모드**로 동작하며, 화면 상단에 `샘플 모드` 배지와 안내 배너가 표시됩니다.
+- 배포는 `gunicorn -w 2 -b 0.0.0.0:8000 wsgi:app` 처럼 WSGI 서버로 띄우면 됩니다. `cache/` 폴더는 재시작 사이에 유지되도록 볼륨/디스크에 두세요.
+
+### 환경변수
+
+| 이름 | 기본값 | 설명 |
+|---|---|---|
+| `GENRANK_API_KEY` | (없음) | GenRank API v2 키. 비우면 샘플 모드. **저장소·화면·로그에 남기지 않음** |
+| `GENRANK_API_BASE` | `https://www.genrank.com/api/v2` | API 기본 주소 |
+| `GENRANK_LANGUAGE` | `ko` | 언어 인덱스(`ko` / `en`) |
+| `GENRANK_SNAPSHOT_CATEGORIES` | `coffee,delivery,ecommerce,fashion,ott,telecom` | 주간 스냅샷으로 받을 카테고리 |
+| `GENRANK_CATEGORY_KEYS` | (없음) | 실 API 카테고리 key를 고정할 때 JSON으로 지정 (예: `{"coffee":"..."}`) |
+| `GENRANK_CACHE_DIR` | `./cache` | ETag 응답·주간 스냅샷 저장 폴더 |
+| `GENRANK_TIMEOUT` | `15` | GenRank 요청 타임아웃(초) |
+| `GENRANK_FORCE_SAMPLE` | (없음) | `1`이면 키가 있어도 샘플 모드 |
+| `GENRANK_SAMPLE_WEEK_START` | 가장 최근 일요일 | 샘플 모드 측정 주 고정(테스트·시연용) |
+| `PORT` | `5000` | `python3 app.py` 로컬 포트 |
+
+---
+
+## 3. GenRank API v2 활용과 호출 예산
+
+- **서버 프록시 구조**: 브라우저는 이 앱의 `/api/*`만 호출합니다. GenRank 키는 서버에서만 `Authorization: Bearer ...` 헤더로 붙으며, 브라우저·JSON 응답·캐시 파일에 나타나지 않습니다(GenRank API는 CORS 헤더가 없어 브라우저 직접 호출도 불가).
+- **주간 스냅샷 캐시**: 사용자 요청마다 GenRank를 부르지 않고, 측정 주(`week_start`)마다 필요한 카테고리의 응답을 한 번만 모아 `cache/snapshot:ko:<week>.json`에 저장합니다. 이미 받은 카테고리는 다시 호출하지 않습니다(증분 갱신).
+- **ETag 재검증**: 클라이언트는 저장한 ETag를 `If-None-Match`로 보내 304를 받으면 저장된 본문을 재사용합니다.
+- **호출 수**: `/runs` 1 + `/models` 1 + 카테고리당 [rankings·matrix·history·citations 4] = 기본 6개 카테고리 기준 **주 1회 약 26회**. 사이트 발급 키 한도(분당 10·하루 100·월 1,000) 안에 들어옵니다. (`mapper.py` 규칙에 실측 key가 없는 카테고리만 `/categories?q=` 검색 1회를 더합니다.)
+- **`/questions/results`는 쓰지 않습니다** — 반환 질문 수만큼 일·월 한도를 차감하기 때문입니다.
+- **재배포 금지 준수**: 전체 지수 덤프를 저장·제공하지 않고, 이 서비스가 비교에 쓴 카테고리 범위의 응답만 캐시하며 모든 화면에 `출처: GenRank.com`과 측정 주를 표시합니다.
+- **특정 주 고정**: `/categories/{key}/rankings?week=<week_start>`로 요청해 같은 주의 숫자만 보여 줍니다. 해당 주가 아직 측정되지 않았으면(`404 WEEK_NOT_MEASURED`) 최신 유지 회차로 한 번 더 시도하고 그 주를 화면에 표시합니다.
+- **실 API 카테고리 key**: 언어 인덱스마다 카테고리 key가 다를 수 있어 `mapper.py` 규칙의 `key`(2026-12-21 `language=ko` 실측)를 쓰고, 규칙에 key가 없는 카테고리만 `/categories?q={검색어}`로 찾습니다. `GENRANK_CATEGORY_KEYS`로 덮어쓸 수 있습니다.
+
+### 실 API v2 실측 카테고리 (2026-12-21, `language=ko`, 측정 주 2026-12-20)
+
+| id | GenRank 카테고리 key | 카테고리명 | 이번 주 1위 |
+|---|---|---|---|
+| `coffee` | `products-food-coffee` | 커피 | 스타벅스 |
+| `delivery` | `services-food` | 음식 배달 및 밀키트 | 컬리 (Kurly) |
+| `ecommerce` | `software-ecommerce` | 이커머스 및 쇼핑 | Cafe24 |
+| `fashion` | `products-fashion` | 패션 및 의류 | 유니클로 |
+| `ott` | `software-entertainment-videostreaming` | 영상 스트리밍 앱 | 넷플릭스 |
+| `telecom` | `services-telecom` | 통신 | KT |
+
+- **`fashion`은 처음 설계의 `편의점`을 대체한 카테고리입니다.** 2026-12-21 실 API 확인 결과 GenRank의 편의점(`services-retail-convenience`) 카테고리는 질문·브랜드가 0개라 순위 응답이 비어 있었습니다(2026-12-20 주 `404 WEEK_NOT_MEASURED`, 전체 `brands: 0`). 대신 질문 108·브랜드 5,129개가 측정되는 `products-fashion`(패션 및 의류)으로 교체했습니다.
+- `OTT`로 검색하면 엉뚱한 카테고리(`products-food-water`, 생수)가 잡혀서 `ott`는 `software-entertainment-videostreaming`으로 key를 고정했습니다.
+
+### 사용하는 라우트
+
+```
+GET /runs?language=ko&weeks=4&scope=national
+GET /models?language=ko
+GET /categories/{key}/rankings?language=ko&limit=10&week={week_start}
+GET /categories/{key}/matrix?language=ko&limit=15
+GET /categories/{key}/history?language=ko&weeks=8&top=10
+GET /categories/{key}/citations?language=ko&limit=10&urls=2
+# key가 없는 규칙만: GET /categories?language=ko&q={검색어}&limit=5
+```
+
+---
+
+## 4. 이 앱의 API
+
+| 메서드·경로 | 설명 |
+|---|---|
+| `GET /` | 메인 화면 |
+| `GET /api/health` | 모드(`sample`/`live`), 키 유무, 측정 주, 스냅샷 준비 여부 |
+| `GET /api/demo` | 합성 데모 120건 + 메타 |
+| `GET /api/sample-csv` | CSV 예시 파일 다운로드 |
+| `POST /api/parse` | CSV·TSV·문자 파싱 (`multipart file` 또는 `{"text": "..."}`) |
+| `POST /api/report` | `{"transactions": [...], "source": "demo"}` → 격차 리포트 JSON |
+| `GET /api/snapshot?refresh=1` | 주간 스냅샷 상태(필요 시 갱신) |
+
+리포트는 모든 카테고리 카드에 `attribution`(`출처: GenRank.com`), `week_start`, `fixed_notice`(`AI 추천 언급 순위이며 품질·판매 순위 아님`)를 포함합니다.
+
+---
+
+## 5. 폴더 구조
+
+```
+genrank-2027/
+├── app.py                  # Flask 앱·라우트·오류 처리
+├── genrank_client.py       # GenRank API v2 서버 클라이언트 (Bearer, ETag, 429/503)
+├── snapshot_service.py     # 측정 주 확인·카테고리 key 확정·주간 스냅샷(증분 캐시)
+├── cache_store.py          # JSON 파일 캐시 + 한도 상태(비밀값 없음)
+├── mapper.py               # 상호명 → 카테고리·브랜드 매핑 규칙
+├── parser.py               # CSV·TSV·문자 파서
+├── report_builder.py       # 격차 리포트 계산
+├── mock_data.py            # 샘플 모드 응답(공식 API v2 응답 형태)
+├── snapshot_cli.py         # 스냅샷 미리 받기 CLI
+├── wsgi.py                 # WSGI 진입점
+├── data/demo_transactions.json   # 합성 데모 120건
+├── scripts/gen_demo_transactions.py
+├── templates/index.html
+├── static/styles.css, static/app.js
+├── tests/                  # pytest 41개
+├── requirements.txt, .env.example, .gitignore
+└── README.md
+```
+
+---
+
+## 6. 테스트
+
+```bash
+cd work/genrank-2027
+python3 -m pytest -q
+# 41 passed
+```
+
+- `test_parser.py`: 헤더 있는 CSV/TSV, 금액·날짜 형식, 카드 승인 문자, 취소·입금 제외, 중복 제거
+- `test_client.py`: 인증 헤더·`language`, ETag/304 캐시, 429 `Retry-After`, 404 `WEEK_NOT_MEASURED`, 503 stale 헤더, 키 비노출
+- `test_snapshot_service.py`: 증분 캐시, 429 시 `SnapshotUnavailable`, 직전 주 스냅샷 대체
+- `test_report.py`: 매핑(SKT↔KT 오인 방지 포함), 데모 120건 리포트, 스냅샷 범위 제한, 입력 검증
+- `test_api.py`: 화면 필수 문구, `/api/*` 전 경로, 실 API 모드 오류 시 키 비노출
+- `test_guards.py`: 키·연락처 패턴 0건, 데모 120건, 필수 고지·출처 문구
+
+---
+
+## 7. 샘플 모드와 실 API 모드
+
+| | 샘플 모드 (`GENRANK_API_KEY` 없음) | 실 API 모드 |
+|---|---|---|
+| 응답 출처 | `mock_data.py` (공식 API v2 응답 형태를 따른 합성 값) | GenRank API v2 실응답 |
+| 화면 표시 | `샘플 모드` 배지 + 안내 배너 | `실시간 GenRank API` 배지 |
+| 측정 주 | 가장 최근 일요일(또는 `GENRANK_SAMPLE_WEEK_START`) | `/runs`의 완료된 최신 주 |
+| 용도 | 로그인 없이 기능·오류 처리 시연 | 배포·제출용 |
+
+샘플 모드의 브랜드 수치·인용 도메인(`*.example.com`)은 모두 합성이며 실제 측정값이 아닙니다. 실 API 키를 넣으면 같은 화면이 실제 주간 순위로 채워집니다.
+
+---
+
+## 8. 개인정보·보안
+
+- API 키·개인정보 하드코딩 0건. 키는 환경변수로만 읽고 `.env`는 `.gitignore`에 있습니다.
+- 소비 내역은 요청 안에서만 파싱·계산하며 서버에 저장하지 않습니다. (브라우저에도 저장하지 않음)
+- 데모 120건은 `scripts/gen_demo_transactions.py`(seed 고정)로 만든 가상 내역이며 실제 카드·계좌 내역과 무관합니다.
+- 외부 CDN·추적 스크립트를 쓰지 않습니다. 화면은 정적 HTML/CSS/JS만 로드합니다.
+- 응답 헤더에 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `/api/*`는 `Cache-Control: no-store`를 붙입니다.
+
+---
+
+## 9. AI 도구 사용 내역
+
+- 설계·요구사항: 응모자(필명 서안).
+- 코드 초안 작성·테스트 보강·문서 정리: AI 코딩 어시스턴트의 도움을 받았습니다.
+- 샘플 데이터·문구는 모두 이 프로젝트를 위해 새로 작성한 합성 자료이며, 외부 코드·저작물을 복사하지 않았습니다.
+
+---
+
+## 10. 제출 전 확인 목록 (12-21 이후)
+
+- [x] 주간 스냅샷 6종 실 API 수집 완료 (2026-12-21, 측정 주 2026-12-20, `sample: false`)
+- [x] 실 API 응답의 카테고리 6종 key를 `mapper.py` `key`에 고정 (편의점→`fashion` 대체 포함)
+- [ ] 공개 배포 주소에서 로그인 없이 데모 120건 → 리포트까지 동작 확인
+- [ ] 화면 숫자·순위가 같은 주 API 응답과 일치하는지 대조
+- [ ] 모든 카드에 측정 주·`출처: GenRank.com` 표시 확인
+- [ ] 모바일 360px 가독성·버튼 동작 확인
+- [ ] `.env`·`cache/`가 커밋에 없는지 확인

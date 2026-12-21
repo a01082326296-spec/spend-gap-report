@@ -1,0 +1,18 @@
+# secrets & local config
+.env
+.env.*
+!.env.example
+
+# cache (weekly snapshots, ETag responses)
+cache/
+
+# python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.venv/
+venv/
+
+# os
+.DS_Store
