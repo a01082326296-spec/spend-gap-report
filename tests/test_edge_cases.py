@@ -60,8 +60,13 @@ def test_tied_rank_sorted_deterministically_regardless_of_input_order(base_snaps
     cat_a, cat_b = _cat(report_a), _cat(report_b)
     assert [r["name"] for r in cat_a["rankings"]] == expected
     assert [r["name"] for r in cat_b["rankings"]] == expected
-    assert cat_a["top1"]["name"] == "다브랜드"
-    assert cat_b["top1"]["name"] == "다브랜드"
+    # rank 1이 셋이면 모두 공동 1위다. 대표 행은 결정적 정렬(점수 내림차순)로 첫 행이지만,
+    # 1위 표시·합산은 공동 1위 전부를 대상으로 한다.
+    for cat in (cat_a, cat_b):
+        assert cat["top1"]["name"] == "다브랜드"
+        assert cat["top1_tied"] is True
+        assert cat["top1_names"] == ["다브랜드", "가브랜드", "나브랜드"]
+        assert cat["top1_label"] == "다브랜드·가브랜드·나브랜드 (공동 1위)"
     assert cat_a["rankings"][0]["score"] == 80
 
 
@@ -90,8 +95,14 @@ def test_all_missing_or_string_ranks_are_normalized_and_deterministic(base_snaps
     cat = _cat(report)
     assert [r["name"] for r in cat["rankings"]] == ["비", "씨", "에이"]
     assert all(r["rank"] is None for r in cat["rankings"])
-    assert cat["top1"]["name"] == "비"
+    # rank 1인 행이 없으므로 첫 행(점수 최고)을 AI 1위로 쓰지 않는다.
+    assert cat["top1"] is None
+    assert cat["top1_names"] == []
+    assert cat["top1_label"] == ""
+    assert cat["top1_spend"] == 0
+    assert any("rank 1" in w and "없어" in w for w in cat["warnings"])
     assert any("rank" in w for w in report["warnings"])
+    assert all("None" not in line for line in report["insights"])
 
     rows_str = [
         {"rank": "2", "name": "이등", "slug": "two", "score": 90},
@@ -292,3 +303,155 @@ def test_report_skips_brand_cross_match_between_skt_and_kt(base_snapshot):
     by_name = {b["name"]: b for b in tel["my_brands"]}
     assert by_name["SKT"]["amount"] == 50000 and by_name["SKT"]["rank"] == 1
     assert by_name["KT"]["amount"] == 30000 and by_name["KT"]["rank"] == 2
+
+
+# ---------- 4) 비아 #2419 TOP3 보완 회귀 테스트 ----------
+# 1) top3_spend/top1_spend 이중계상(같은 내 브랜드 행 복수 매칭·동일 slug 중복)
+# 2) AI 1위는 rank==1만(공동 1위 전부/rank 1 누락 시 None+경고)
+# 3) 요약 문장·정렬도·gap_level 분모를 분석 대상 카테고리 지출로 통일
+
+
+def test_top3_counts_same_brand_once_when_two_rows_map_to_it(base_snapshot):
+    # 실제 GenRank 응답처럼 'KT'(rank 2)와 'KT M모바일'(rank 3)이 둘 다 kt로 매칭되는 경우.
+    rows = [
+        {"rank": 1, "name": "SKT", "slug": "skt", "score": 100},
+        {"rank": 2, "name": "KT", "slug": "kt", "score": 90},
+        {"rank": 3, "name": "KT M모바일", "slug": "kt-m모바일", "score": 80},
+        {"rank": 4, "name": "LG U+", "slug": "lg-u", "score": 70},
+    ]
+    txns = [{"name": "KT 통신요금", "amount": 30000, "date": "2026-12-01", "type": "expense"}]
+    report = build_report(txns, _make_snapshot(base_snapshot, cid="telecom", rankings=rows))
+    tel = _cat(report, "telecom")
+    assert tel["my_total"] == 30000
+    assert tel["top3_spend"] == 30000  # 예전에는 60000(200%)으로 이중계상됐다
+    assert tel["top3_share_pct"] == 100
+    assert tel["top3_spend"] <= tel["my_total"]
+    assert tel["top3_covered"] is True
+    # 같은 지출은 순위표에서도 한 행에만 귀속된다.
+    assert sum(r["my_amount"] for r in tel["rankings"]) == 30000
+    assert tel["rankings"][1]["my_amount"] == 30000 and tel["rankings"][1]["is_mine"] is True
+    assert tel["rankings"][2]["my_amount"] == 0 and tel["rankings"][2]["is_mine"] is False
+
+
+def test_top3_does_not_double_count_duplicate_slug_rows(base_snapshot):
+    rows = [
+        {"rank": 1, "name": "스타벅스", "slug": "starbucks", "score": 100},
+        {"rank": 2, "name": "스타벅스", "slug": "starbucks", "score": 90},  # 같은 slug 중복 행
+        {"rank": 3, "name": "메가커피", "slug": "mega-coffee", "score": 80},
+    ]
+    txns = [
+        {"name": "스타벅스", "amount": 50000, "date": "2026-12-01", "type": "expense"},
+        {"name": "메가커피", "amount": 20000, "date": "2026-12-01", "type": "expense"},
+    ]
+    report = build_report(txns, _make_snapshot(base_snapshot, rankings=rows))
+    cat = _cat(report)
+    assert cat["my_total"] == 70000
+    assert cat["top3_spend"] == 70000  # 예전에는 120000(171%)으로 이중계상됐다
+    assert cat["top3_share_pct"] == 100
+    assert cat["top1_spend"] == 50000
+    assert 0 <= cat["top1_share_pct"] <= 100
+    assert 0 <= cat["top3_share_pct"] <= 100
+
+
+def test_top1_includes_all_rank1_cowinners_once(base_snapshot):
+    rows = [
+        {"rank": 1, "name": "스타벅스", "slug": "starbucks", "score": 80, "previous_rank": 2},
+        {"rank": 1, "name": "메가커피", "slug": "mega-coffee", "score": 95, "previous_rank": 1},
+        {"rank": 2, "name": "컴포즈커피", "slug": "compose-coffee", "score": 70},
+    ]
+    txns = [
+        {"name": "스타벅스", "amount": 10000, "date": "2026-12-01", "type": "expense"},
+        {"name": "메가커피", "amount": 20000, "date": "2026-12-01", "type": "expense"},
+        {"name": "컴포즈커피", "amount": 5000, "date": "2026-12-01", "type": "expense"},
+    ]
+    report = build_report(txns, _make_snapshot(base_snapshot, rankings=rows))
+    cat = _cat(report)
+    assert cat["top1"]["rank"] == 1
+    assert cat["top1"]["name"] == "메가커피"  # 대표 행은 점수 순 첫 번째
+    assert cat["top1_tied"] is True
+    assert cat["top1_names"] == ["메가커피", "스타벅스"]
+    assert cat["top1_label"] == "메가커피·스타벅스 (공동 1위)"
+    assert cat["top1_spend"] == 30000  # 공동 1위 두 브랜드 지출 모두 합산
+    assert cat["top1_share_pct"] == 86  # 30000/35000
+    assert cat["top3_spend"] == 35000
+    # 동점 1위가 아니면 tied/label이 단일 1위로 돌아온다.
+    rows_single = [{"rank": 1, "name": "스타벅스", "slug": "starbucks", "score": 90},
+                   {"rank": 2, "name": "메가커피", "slug": "mega-coffee", "score": 80}]
+    cat2 = _cat(build_report(txns, _make_snapshot(base_snapshot, rankings=rows_single)))
+    assert cat2["top1_tied"] is False
+    assert cat2["top1_names"] == ["스타벅스"]
+    assert cat2["top1_label"] == "스타벅스"
+    assert cat2["top1_spend"] == 10000
+
+
+def test_top1_is_none_when_rank_one_missing_even_if_rank_two_exists(base_snapshot):
+    rows = [
+        {"rank": 2, "name": "메가커피", "slug": "mega-coffee", "score": 90},
+        {"rank": 3, "name": "컴포즈커피", "slug": "compose-coffee", "score": 80},
+        {"rank": 4, "name": "스타벅스", "slug": "starbucks", "score": 70},
+    ]
+    txns = [{"name": "메가커피", "amount": 20000, "date": "2026-12-01", "type": "expense"}]
+    report = build_report(txns, _make_snapshot(base_snapshot, rankings=rows))
+    cat = _cat(report)
+    # 예전에는 rank 2 행을 'AI 1위'로 표시하고 top1_spend에 넣었다.
+    assert cat["top1"] is None
+    assert cat["top1_names"] == []
+    assert cat["top1_tied"] is False
+    assert cat["top1_label"] == ""
+    assert cat["top1_spend"] == 0
+    assert cat["top1_share_pct"] == 0
+    assert any("rank 1" in w and "없어" in w for w in cat["warnings"])
+    assert any("rank 1" in w for w in report["warnings"])
+    # 상위 3개는 rank<=3 행으로 계속 계산한다(rank 2 메가커피 20000).
+    assert cat["top3_spend"] == 20000
+    assert cat["top3_share_pct"] == 100
+    assert all("None" not in line for line in report["insights"])
+
+
+def test_summary_alignment_uses_weighted_expense_denominator_consistently(base_snapshot):
+    txns = [
+        {"name": "스타벅스", "amount": 30000, "date": "2026-12-01", "type": "expense"},
+        {"name": "메가커피", "amount": 70000, "date": "2026-12-01", "type": "expense"},
+        # 카테고리 규칙에 없는 지출 → total_expense에는 들어가되 weighted_expense(분모)에는 빠진다.
+        {"name": "교보문고", "amount": 200000, "date": "2026-12-01", "type": "expense"},
+    ]
+    report = build_report(txns, base_snapshot)
+    s = report["summary"]
+    assert s["total_expense"] == 300000
+    assert s["weighted_expense"] == 100000
+    assert s["alignment_denominator"] == "weighted_expense"
+    # 30000/100000 = 30% (분석 대상 기준) — 전체 300000 기준이면 10%가 된다.
+    assert s["top1_spend"] == 30000
+    assert s["top1_alignment_pct"] == 30
+    assert s["gap_level"] == "medium"
+    # 요약 문장 앞 금액과 괄호 비율의 분모가 같아야 한다.
+    line = report["insights"][0]
+    assert "100,000원 중" in line
+    assert "30,000원(30%)" in line
+    assert "300,000원 중" not in line
+
+
+def test_keyword_boundary_blocks_cafe24_style_misclassification():
+    # 한글 키워드 '카페'가 '카페24' 같은 상호의 일부로 커피에 오분류되지 않는다.
+    assert match_rule("카페24 이용료") is None
+    assert match_rule("Cafe24 이용료") is None
+    assert match_rule("카페 온도")["id"] == "coffee"  # 공백 경계는 정상 매칭
+    assert match_rule("스타벅스강남")["id"] == "coffee"  # 한글 지점명은 계속 매칭
+    assert match_brand("카페24", RULE_BY_ID["coffee"]) is None
+
+
+def test_demo_top1_top3_amounts_bounded_by_category_total(base_snapshot):
+    with open("data/demo_transactions.json", encoding="utf-8") as fh:
+        demo = json.load(fh)["items"]
+    report = build_report(demo, base_snapshot)
+    for c in report["categories"]:
+        assert c["top1"] and c["top1"]["rank"] == 1
+        assert c["top1_tied"] is False
+        assert c["top1_names"] == [c["top1"]["name"]]
+        assert 0 <= c["top1_spend"] <= c["my_total"]
+        assert 0 <= c["top3_spend"] <= c["my_total"]
+        assert 0 <= c["top1_share_pct"] <= 100
+        assert 0 <= c["top3_share_pct"] <= 100
+    s = report["summary"]
+    assert 0 <= s["top1_alignment_pct"] <= 100
+    assert 0 <= s["top3_alignment_pct"] <= 100

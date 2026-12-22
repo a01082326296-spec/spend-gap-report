@@ -252,6 +252,15 @@ def _history_points(history: dict, brand: dict | None, rule: dict) -> list[dict]
     return []
 
 
+def _top1_label(names: list[str], tied: bool) -> str:
+    """1위 표시용 라벨. 공동 1위면 모든 브랜드명을 이어 붙이고 표시한다."""
+    if not names:
+        return ""
+    if not tied:
+        return names[0]
+    return "·".join(names) + " (공동 1위)"
+
+
 def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dict | None:
     cat_total = sum(t["amount"] for t in txns)
     if cat_total <= 0:
@@ -281,35 +290,66 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
     def brand_display(grp):
         return grp["brand"]["name"] if grp["brand"] else sorted(grp["merchants"])[0]
 
-    ranking_rows = []
-    for r in rows[:10]:
-        mine = False
-        my_amount = 0
-        for grp in grouped.values():
-            if _row_matches_brand(r, grp["brand"], rule):
-                mine = True
-                my_amount += grp["amount"]
+    # 순위 행마다 내 브랜드 그룹 매칭을 계산하되, 같은 내 브랜드 그룹(예: KT와
+    # KT M모바일 모두 kt로 매칭, 같은 slug 중복 행)은 지출을 한 번만 귀속한다.
+    # 그래야 top1/top3 합계가 같은 지출을 두 번 더하지 않는다.
+    ranked_entries = []  # (출력용 행 dict, 이 행에 귀속된 내 브랜드 그룹 키 목록)
+    credited_keys = set()
+    for r in rows:
         rank = _to_rank(r.get("rank"))
         previous_rank = _to_rank(r.get("previous_rank"))
-        ranking_rows.append({
+        matched_keys = [key for key, grp in grouped.items()
+                        if _row_matches_brand(r, grp["brand"], rule)]
+        credit_keys = [k for k in matched_keys if k not in credited_keys]
+        credited_keys.update(credit_keys)
+        out_row = {
             "rank": rank,
             "name": r.get("name"),
             "slug": r.get("slug"),
             "score": r.get("score"),
             "previous_rank": previous_rank,
             "delta": _delta(rank, previous_rank),
-            "is_mine": mine,
-            "my_amount": my_amount,
-        })
+            "is_mine": bool(credit_keys),
+            "my_amount": sum(grouped[k]["amount"] for k in credit_keys),
+        }
+        ranked_entries.append((out_row, credit_keys))
 
-    top1 = ranking_rows[0] if ranking_rows else None
-    top1_spend = 0
-    if top1:
-        top1_row = {"slug": top1["slug"], "name": top1["name"]}
-        for grp in grouped.values():
-            if _row_matches_brand(top1_row, grp["brand"], rule):
-                top1_spend += grp["amount"]
-    top3_spend = sum(r["my_amount"] for r in ranking_rows[:3])
+    ranking_rows = [out for out, _ in ranked_entries[:10]]
+
+    # AI 1위는 rank == 1인 행만 인정한다. 공동 1위가 여럿이면 전부 표시·합산하고,
+    # rank 1 행이 없으면 첫 행을 1위로 올리지 않고 top1=None + 경고로 남긴다.
+    rank1_entries = [e for e in ranked_entries if e[0]["rank"] == 1]
+    if rank1_entries:
+        top1 = dict(rank1_entries[0][0])
+        top1_names = []
+        seen_top1 = set()
+        for e in rank1_entries:
+            row = e[0]
+            ident = row.get("slug") or row.get("name")
+            label = row.get("name") or row.get("slug") or "?"
+            if ident not in seen_top1 and label not in top1_names:
+                seen_top1.add(ident)
+                top1_names.append(label)
+        top1_tied = len(top1_names) > 1
+        top1_keys = set()
+        for _, keys in rank1_entries:
+            top1_keys.update(keys)
+        top1_spend = sum(grouped[k]["amount"] for k in top1_keys)
+    else:
+        top1 = None
+        top1_names = []
+        top1_tied = False
+        top1_spend = 0
+        if all_rows:
+            block_warnings.append("순위 응답에 rank 1인 행이 없어 AI 1위를 표시하지 않습니다.")
+    top1_label = _top1_label(top1_names, top1_tied)
+
+    # 상위 3개는 rank <= 3 행(공동 순위 포함)만 쓰고, 내 브랜드 단위로 중복 없이 합산한다.
+    top3_keys = set()
+    for out_row, keys in ranked_entries:
+        if out_row["rank"] is not None and out_row["rank"] <= 3:
+            top3_keys.update(keys)
+    top3_spend = sum(grouped[k]["amount"] for k in top3_keys)
 
     my_brands = []
     for grp in sorted(grouped.values(), key=lambda g: -g["amount"]):
@@ -369,12 +409,14 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         "transaction_count": len(txns),
         "share_of_total_pct": 0,  # 호출자가 전체 지출 기준으로 채운다
         "top1": top1,
+        "top1_names": top1_names,
+        "top1_tied": top1_tied,
+        "top1_label": top1_label,
         "top1_spend": top1_spend,
         "top1_share_pct": _pct(top1_spend, cat_total),
         "top3_spend": top3_spend,
         "top3_share_pct": _pct(top3_spend, cat_total),
-        "top3_covered": any(b["in_ranking"] and b["rank"] is not None and b["rank"] <= 3
-                            for b in my_brands),
+        "top3_covered": bool(top3_keys),
         "my_brands": my_brands,
         "my_top_brand": my_brands[0]["name"] if my_brands else None,
         "rankings": ranking_rows,
@@ -441,6 +483,7 @@ def build_report(transactions, snapshot: dict) -> dict:
     weighted_total = sum(b["my_total"] for b in covered_blocks)
     top1_sum = sum(b["top1_spend"] for b in covered_blocks)
     top3_sum = sum(b["top3_spend"] for b in covered_blocks)
+    # 정렬도·격차 등급·요약 문장 모두 같은 분모(분석 대상 카테고리 지출 = weighted_total)를 쓴다.
     top1_alignment = _pct(top1_sum, weighted_total)
     top3_alignment = _pct(top3_sum, weighted_total)
     if top1_alignment < 15:
@@ -456,15 +499,16 @@ def build_report(transactions, snapshot: dict) -> dict:
     insights = []
     if covered_blocks:
         insights.append(
-            "분석한 지출 %s원 중 AI 6곳이 1위로 꼽은 브랜드에 쓴 돈은 %s원(%d%%)입니다."
-            % (format(total_expense, ","), format(top1_sum, ","), top1_alignment)
+            "분석 대상 카테고리 지출 %s원 중 AI 6곳이 1위로 꼽은 브랜드에 쓴 돈은 %s원(%d%%)입니다."
+            % (format(weighted_total, ","), format(top1_sum, ","), top1_alignment)
         )
         biggest = min(covered_blocks, key=lambda b: (b["top1_share_pct"], -b["my_total"]))
         if biggest.get("top1"):
             insights.append(
                 "가장 큰 격차: %s — AI 1위 '%s'에 쓴 돈은 %s원(%d%%), 내 소비 중심은 '%s'였습니다."
-                % (biggest["label"], biggest["top1"]["name"], format(biggest["top1_spend"], ","),
-                   biggest["top1_share_pct"], biggest.get("my_top_brand") or "-")
+                % (biggest["label"], biggest.get("top1_label") or biggest["top1"]["name"],
+                   format(biggest["top1_spend"], ","), biggest["top1_share_pct"],
+                   biggest.get("my_top_brand") or "-")
             )
         split_cats = [b for b in covered_blocks if b["surface_split"]]
         if split_cats:
@@ -532,6 +576,7 @@ def build_report(transactions, snapshot: dict) -> dict:
             "period": {"from": dates[0], "to": dates[-1]} if dates else None,
             "categories_analyzed": len(covered_blocks),
             "weighted_expense": weighted_total,
+            "alignment_denominator": "weighted_expense",
             "top1_spend": top1_sum,
             "top1_alignment_pct": top1_alignment,
             "top3_alignment_pct": top3_alignment,

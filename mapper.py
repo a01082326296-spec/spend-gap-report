@@ -146,9 +146,6 @@ def get_rule(category_id: str) -> dict:
 _STRIP_PUNCT = set("()[]{}-_/·.,")
 
 
-def _is_ascii_alnum(ch: str) -> bool:
-    return len(ch) == 1 and ch.isascii() and ch.isalnum()
-
 
 def _compact_positions(raw: str) -> tuple[str, list[int]]:
     """normalize_text와 같은 정규화를 하면서 원문 위치를 함께 남긴다.
@@ -184,15 +181,15 @@ def _safe_contains_compact(compact: str, pos: list[int], raw: str, needle: str) 
         raw_first = pos[i]
         raw_last = pos[i + n - 1]
         left_ok = True
-        if _is_ascii_alnum(needle[0]):
-            j = raw_first - 1
-            if j >= 0 and raw[j].isascii() and raw[j].isalnum():
-                left_ok = False
+        j = raw_first - 1
+        if j >= 0 and raw[j].isascii() and raw[j].isalnum():
+            # 한글 키워드라도 앞에 ASCII 영숫자가 붙으면(예: 'Cafe24' 안의 'fe') 다른 이름의 일부로 본다.
+            left_ok = False
         right_ok = True
-        if _is_ascii_alnum(needle[-1]):
-            j = raw_last + 1
-            if j < len(raw) and raw[j].isascii() and raw[j].isalnum():
-                right_ok = False
+        j = raw_last + 1
+        if j < len(raw) and raw[j].isascii() and raw[j].isalnum():
+            # 한글 키워드 '카페'가 '카페24'의 일부로 매칭되는 오분류를 막는다.
+            right_ok = False
         if left_ok and right_ok:
             return True
         start = i + 1

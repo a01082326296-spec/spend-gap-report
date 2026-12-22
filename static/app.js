@@ -253,10 +253,10 @@
     const gapPill = el('span', { class: 'pill ' + (s.gap_level || ''), text: s.gap_label || '' });
     const sum = $('summaryCards');
     sum.replaceChildren(
-      statCard('분석한 지출 합계', won(s.total_expense), '지출 ' + (s.expense_count || 0) + '건 · ' + period),
+      statCard('전체 지출 합계', won(s.total_expense), '지출 ' + (s.expense_count || 0) + '건 · ' + period),
       statCard('분석 카테고리', (s.categories_analyzed || 0) + '개', '내 소비가 잡힌 카테고리'),
-      statCard('AI 1위 브랜드 정렬도', pct(s.top1_alignment_pct), el('span', {}, 'AI 6곳이 1위로 꼽은 브랜드에 쓴 비중 ', gapPill), 'accent'),
-      statCard('AI 상위 3개 브랜드 정렬도', pct(s.top3_alignment_pct), '상위 3개 브랜드에 쓴 비중'),
+      statCard('AI 1위 브랜드 정렬도', pct(s.top1_alignment_pct), el('span', {}, '분석 대상 지출 ' + won(s.weighted_expense) + ' 기준 · AI 6곳이 1위로 꼽은 브랜드에 쓴 비중 ', gapPill), 'accent'),
+      statCard('AI 상위 3개 브랜드 정렬도', pct(s.top3_alignment_pct), '분석 대상 지출 ' + won(s.weighted_expense) + ' 기준 · 상위 3개 브랜드에 쓴 비중'),
       statCard('격차 큰 카테고리', (s.gap_category_count || 0) + '곳', 'AI 1위 브랜드 지출 20% 미만')
     );
 
@@ -308,6 +308,8 @@
 
   function renderCategory(cat, report, summary) {
     const top1 = cat.top1;
+    const top1Label = cat.top1_label || (top1 && top1.name);
+    const top1Names = (cat.top1_names && cat.top1_names.length) ? cat.top1_names : (top1 && top1.name ? [top1.name] : []);
     const head = el('header', { class: 'cat-head' },
       el('div', {},
         el('h3', { text: cat.label }),
@@ -320,20 +322,23 @@
     if (top1) {
       duel = el('div', { class: 'duel' },
         el('div', { class: 'duel-row ai' },
-          el('span', { class: 'duel-label', text: 'AI 6곳 종합 1위' }),
-          el('span', { class: 'duel-value' }, top1.name, ' ', deltaEl(top1.delta, top1.previous_rank))
+          el('span', { class: 'duel-label', text: cat.top1_tied ? 'AI 6곳 종합 공동 1위' : 'AI 6곳 종합 1위' }),
+          el('span', { class: 'duel-value' }, top1Label, ' ', cat.top1_tied ? null : deltaEl(top1.delta, top1.previous_rank))
         ),
         el('div', { class: 'duel-row me' },
           el('span', { class: 'duel-label', text: '내 소비' }),
           el('span', { class: 'duel-value', text: won(cat.top1_spend) + ' (' + pct(cat.top1_share_pct) + ')' })
         ),
         el('div', { class: 'bars' },
-          barRow('AI 1위 브랜드에 쓴 비중', cat.top1_share_pct, false),
+          barRow(cat.top1_tied ? 'AI 공동 1위 브랜드에 쓴 비중' : 'AI 1위 브랜드에 쓴 비중', cat.top1_share_pct, false),
           barRow('AI 상위 3개 브랜드에 쓴 비중', cat.top3_share_pct, true)
         )
       );
     } else {
-      duel = el('div', { class: 'duel' }, el('div', { class: 'duel-row', text: '이번 주 순위 응답이 비어 있습니다.' }));
+      const emptyMsg = (cat.rankings || []).length
+        ? '순위 응답에 AI 1위(rank 1) 행이 없어 1위를 표시하지 않습니다.'
+        : '이번 주 순위 응답이 비어 있습니다.';
+      duel = el('div', { class: 'duel' }, el('div', { class: 'duel-row', text: emptyMsg }));
     }
 
     const myBrands = el('div', { class: 'block' },
@@ -360,7 +365,7 @@
       ),
       el('div', { class: 'chips' },
         (cat.surface_leaders || []).map((s) =>
-          el('span', { class: 'chip' + (s.brand ? (s.brand !== (top1 && top1.name) ? ' diff' : '') : ' muted') },
+          el('span', { class: 'chip' + (s.brand ? (top1Names.indexOf(s.brand) < 0 ? ' diff' : '') : ' muted') },
             el('em', { text: s.surface }), ' → ', s.brand || s.label || '측정된 언급 없음'
           )
         )
