@@ -146,6 +146,9 @@ def get_rule(category_id: str) -> dict:
 _STRIP_PUNCT = set("()[]{}-_/·.,")
 
 
+def _is_ascii_alnum(ch: str) -> bool:
+    return len(ch) == 1 and ch.isascii() and ch.isalnum()
+
 
 def _compact_positions(raw: str) -> tuple[str, list[int]]:
     """normalize_text와 같은 정규화를 하면서 원문 위치를 함께 남긴다.
@@ -166,9 +169,14 @@ def _compact_positions(raw: str) -> tuple[str, list[int]]:
 def _safe_contains_compact(compact: str, pos: list[int], raw: str, needle: str) -> bool:
     """정규화 문자열에서 별칭을 찾되, ASCII 영숫자 경계를 넘는 오매칭을 거부한다.
 
-    예: 'SKT 통신요금'의 'skt'는 통과하지만 그 안의 'kt'는 앞 글자가 's'(ASCII 영숫자)라
-    거부된다. 원문 기준 위치(pos)로 경계를 확인하므로 'Starbucks Gangnam'의
-    'starbucks'는 뒤가 공백이라 정상 통과한다.
+    - 좌측 경계는 ASCII 영숫자로 시작하는 needle에만 적용한다. 'SKT 통신요금'의
+      'skt'는 통과하지만 그 안의 'kt'는 앞 글자가 's'(ASCII 영숫자)라 거부되고,
+      'Blacktie' 안의 'kt'도 거부된다. 반면 한글 키워드 '카페'는 '24카페', 'M카페'처럼
+      ASCII 접두가 붙어도 정상 매칭한다(2026-12-22 비아 #2451 회귀 복원).
+    - 우측 경계는 needle의 문자 종류와 무관하게 적용해 한글 키워드 '카페'가
+      '카페24' 같은 다른 이름의 일부로 매칭되는 오분류를 막는다.
+    - 원문 기준 위치(pos)로 경계를 확인하므로 'Starbucks Gangnam'의 'starbucks'는
+      뒤가 공백이라 정상 통과한다.
     """
     if not compact or not needle:
         return False
@@ -181,10 +189,10 @@ def _safe_contains_compact(compact: str, pos: list[int], raw: str, needle: str) 
         raw_first = pos[i]
         raw_last = pos[i + n - 1]
         left_ok = True
-        j = raw_first - 1
-        if j >= 0 and raw[j].isascii() and raw[j].isalnum():
-            # 한글 키워드라도 앞에 ASCII 영숫자가 붙으면(예: 'Cafe24' 안의 'fe') 다른 이름의 일부로 본다.
-            left_ok = False
+        if _is_ascii_alnum(needle[0]):
+            j = raw_first - 1
+            if j >= 0 and raw[j].isascii() and raw[j].isalnum():
+                left_ok = False
         right_ok = True
         j = raw_last + 1
         if j < len(raw) and raw[j].isascii() and raw[j].isalnum():

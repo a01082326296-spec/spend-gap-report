@@ -58,3 +58,14 @@ def test_required_strings_exist_in_frontend_and_server():
         assert "출처: GenRank.com" in text
         assert "AI 추천 언급 순위이며 품질·판매 순위 아님" in text
     assert "https://www.genrank.com" in html
+
+
+def test_surface_leader_chips_are_neutral_when_top1_is_missing():
+    # 비아 #2451: Top-1이 없으면(top1Names=[]) 서비스 리더 브랜드 칩을 차이(diff)가 아닌
+    # 중립(neutral)으로 표시해야 한다. 비교 기준이 없는데 주황색 차이로 오해하지 않도록.
+    js = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    css = (ROOT / "static" / "styles.css").read_text(encoding="utf-8")
+    assert "const hasTop1 = top1Names.length > 0;" in js
+    assert "else if (!hasTop1) cls += ' neutral';" in js
+    assert "else if (top1Names.indexOf(s.brand) < 0) cls += ' diff';" in js
+    assert ".chip.neutral" in css

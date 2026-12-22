@@ -440,6 +440,25 @@ def test_keyword_boundary_blocks_cafe24_style_misclassification():
     assert match_brand("카페24", RULE_BY_ID["coffee"]) is None
 
 
+def test_keyword_boundary_allows_ascii_prefix_before_hangul_keyword():
+    # 비아 #2451 회귀: 8266142에서 coffee로 분류되던 '24카페'·'M카페'가
+    # 2eaa652에서 모든 키워드에 좌측 ASCII 경계를 적용하며 None으로 탈락했다.
+    # 좌측 경계는 ASCII로 시작하는 needle에만 적용해 한글 키워드의 ASCII 접두를 허용한다.
+    assert match_rule("24카페")["id"] == "coffee"
+    assert match_rule("M카페")["id"] == "coffee"
+    assert match_rule("24카페 이용료")["id"] == "coffee"
+    # 카페24 오분류 차단과 정상 경계는 그대로 유지한다.
+    assert match_rule("카페24 이용료") is None
+    assert match_rule("Cafe24 이용료") is None
+    assert match_rule("카페 온도")["id"] == "coffee"
+    assert match_rule("스타벅스강남")["id"] == "coffee"
+    assert match_brand("카페24", RULE_BY_ID["coffee"]) is None
+    # ASCII로 시작하는 needle은 좌측 경계 검사를 계속 적용한다.
+    assert match_rule("Blacktie") is None
+    assert match_rule("Rocktown") is None
+    assert match_rule("SKT 통신요금")["id"] == "telecom"
+
+
 def test_demo_top1_top3_amounts_bounded_by_category_total(base_snapshot):
     with open("data/demo_transactions.json", encoding="utf-8") as fh:
         demo = json.load(fh)["items"]

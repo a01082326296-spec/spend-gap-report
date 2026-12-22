@@ -250,6 +250,7 @@ textarea {
 .chip.diff { background: #fff5e2; border-color: #f0d49a; color: #6b4d00; }
 .chip.same { background: #eef9f5; border-color: #c6e7dc; color: #0a6a5a; }
 .chip.muted { background: #f1f3f5; border-color: #d9dde1; color: #6b7280; }
+.chip.neutral { background: #f4f6f9; border-color: #dfe5ec; color: var(--ink-soft); }
 
 .moves-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .moves-empty { font-size: 13px; color: var(--muted); }

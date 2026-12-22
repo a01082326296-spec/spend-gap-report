@@ -310,6 +310,7 @@
     const top1 = cat.top1;
     const top1Label = cat.top1_label || (top1 && top1.name);
     const top1Names = (cat.top1_names && cat.top1_names.length) ? cat.top1_names : (top1 && top1.name ? [top1.name] : []);
+    const hasTop1 = top1Names.length > 0;
     const head = el('header', { class: 'cat-head' },
       el('div', {},
         el('h3', { text: cat.label }),
@@ -364,11 +365,16 @@
           : el('span', { class: 'chip same', text: (cat.distinct_surface_leaders || []).length ? '한 곳' : '측정 없음' })
       ),
       el('div', { class: 'chips' },
-        (cat.surface_leaders || []).map((s) =>
-          el('span', { class: 'chip' + (s.brand ? (top1Names.indexOf(s.brand) < 0 ? ' diff' : '') : ' muted') },
+        (cat.surface_leaders || []).map((s) => {
+          // Top-1이 없으면 비교 기준이 없으므로 브랜드 칩을 차이(diff)로 표시하지 않는다.
+          let cls = 'chip';
+          if (!s.brand) cls += ' muted';
+          else if (!hasTop1) cls += ' neutral';
+          else if (top1Names.indexOf(s.brand) < 0) cls += ' diff';
+          return el('span', { class: cls },
             el('em', { text: s.surface }), ' → ', s.brand || s.label || '측정된 언급 없음'
-          )
-        )
+          );
+        })
       )
     );
 
