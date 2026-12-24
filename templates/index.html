@@ -3,10 +3,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="내 소비 내역을 GenRank.com의 주간 AI 추천 순위에 비추어, AI 6곳이 꼽은 1위 브랜드와 내 지출의 격차를 보여 주는 리포트.">
-  <title>소비 격차 리포트 — AI가 고른 1위, 나는 어디에 썼나</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <title>{{ page_title }}</title>
+  <meta name="description" content="{{ page_description }}">
+  <link rel="canonical" href="{{ canonical }}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="소비 격차 리포트">
+  <meta property="og:title" content="{{ page_title }}">
+  <meta property="og:description" content="{{ page_description }}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:image" content="{{ og_image }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="ko_KR">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{ page_title }}">
+  <meta name="twitter:description" content="{{ page_description }}">
+  <meta name="twitter:image" content="{{ og_image }}">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231f3a5f'/%3E%3Cpath d='M14 44V20h8l10 14 10-14h8v24h-7V31L33 44h-2L21 31v13z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
 </head>
 <body>
   <a class="skip-link" href="#main">본문으로 건너뛰기</a>
@@ -70,6 +84,29 @@
       </div>
     </section>
 
+    {% if ssr %}
+    <section class="weekly-picks" aria-labelledby="picksTitle">
+      <div class="weekly-head">
+        <h2 id="picksTitle">이번 주 GenRank AI 1위</h2>
+        <span class="weekly-week">측정 주 {{ ssr.week_start }} 주 · <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a></span>
+      </div>
+      <ul class="pick-list">
+        {% for c in ssr.categories %}
+        <li>
+          <span class="pick-cat">{{ c.label }}</span>
+          <span class="pick-brand">{% if c.top1_label %}{{ c.top1_label }}{% else %}이번 주 1위 미표시{% endif %}</span>
+          <span class="pick-links">
+            <a href="{{ c.internal_url }}">순위 자세히</a>
+            <span aria-hidden="true">·</span>
+            <a href="{{ c.genrank_url }}" target="_blank" rel="noopener">GenRank.com</a>
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="weekly-note">아래에 내 소비 내역을 넣으면 이 주간 순위와 내 지출이 카테고리마다 얼마나 어긋나는지 보여 줍니다. AI 추천 언급 순위이며 품질·판매 순위 아님.</p>
+    </section>
+    {% endif %}
+
     <div id="banners" class="banners" aria-live="polite"></div>
     <div id="loading" class="loading" hidden role="status" aria-live="polite">
       <span class="spinner" aria-hidden="true"></span>
@@ -78,12 +115,24 @@
     <div id="errorBox" class="error-box" hidden role="alert"></div>
 
     <section id="report" class="report" hidden aria-labelledby="reportTitle">
-      <h2 id="reportTitle" class="section-title">격차 리포트</h2>
-      <div id="summaryCards" class="summary-grid"></div>
+      <div class="report-head">
+        <h2 id="reportTitle" class="section-title">격차 리포트</h2>
+        <label class="period-pick" for="periodSelect">기간
+          <select id="periodSelect">
+            <option value="all">전체 기간</option>
+            <option value="4w">최근 4주</option>
+            <option value="week">측정 주</option>
+          </select>
+        </label>
+      </div>
+      <p id="headline" class="headline"></p>
+      <p id="periodNote" class="period-note"></p>
+      <dl id="summaryStats" class="stats-line"></dl>
       <div id="insights" class="insight-box"></div>
       <h2 class="section-title">카테고리별 격차</h2>
-      <div id="categoryCards" class="card-grid"></div>
-      <div id="extraCards" class="card-grid"></div>
+      <div id="categoryCards" class="report-stack"></div>
+      <div id="extraCards" class="report-stack extra-stack"></div>
+      <section id="nextSteps" class="next-steps" aria-labelledby="nextTitle"></section>
     </section>
   </main>
 

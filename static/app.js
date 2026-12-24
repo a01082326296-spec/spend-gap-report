@@ -6,13 +6,18 @@
     source: 'none',
     sourceLabel: '',
     report: null,
+    period: 'all',
     busy: false,
   };
 
+  const GENRANK = 'https://www.genrank.com';
+  const GENRANK_LANG = 'ko-kr';
   const $ = (id) => document.getElementById(id);
   const numFmt = new Intl.NumberFormat('ko-KR');
   const won = (n) => numFmt.format(Math.round(Number(n) || 0)) + '원';
   const pct = (n) => Math.round(Number(n) || 0) + '%';
+  const genrankCategoryUrl = (key) => GENRANK + '/' + GENRANK_LANG + '/c/' + encodeURIComponent(key || '');
+  const genrankBrandUrl = (slug) => GENRANK + '/' + GENRANK_LANG + '/e/' + encodeURIComponent(slug || '');
 
   function el(tag, opts, ...children) {
     const node = document.createElement(tag);
@@ -28,11 +33,15 @@
         node.addEventListener(key.slice(2), value);
       } else node.setAttribute(key, value === true ? '' : String(value));
     }
-    for (const child of children.flat(3)) {
+    for (const child of children.flat(4)) {
       if (child === null || child === undefined || child === false) continue;
       node.append(child.nodeType ? child : document.createTextNode(String(child)));
     }
     return node;
+  }
+
+  function extLink(href, text) {
+    return el('a', { href: href, target: '_blank', rel: 'noopener', text: text });
   }
 
   function deltaEl(delta, previousRank) {
@@ -81,6 +90,9 @@
     if (health.sample) {
       modeBadge.textContent = '샘플 모드';
       modeBadge.className = 'badge badge-mode sample';
+    } else if (health.ok === false) {
+      modeBadge.textContent = '실 API 오류';
+      modeBadge.className = 'badge badge-mode sample';
     } else {
       modeBadge.textContent = '실시간 GenRank API';
       modeBadge.className = 'badge badge-mode live';
@@ -90,6 +102,9 @@
     $('footerWeek').textContent = week;
     if (health.sample_note) {
       addBanner('sample', health.sample_note);
+    }
+    if (health.require_live && health.ok === false) {
+      addBanner('warn', (health.error && health.error.message) || 'GENRANK_REQUIRE_LIVE=1 이지만 실 API 상태가 준비되지 않았습니다.');
     }
     if (health.week_start_error) {
       addBanner('warn', '측정 주를 확인하지 못했습니다: ' + health.week_start_error.message);
@@ -212,7 +227,7 @@
       const resp = await fetch('/api/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transactions: state.transactions, source: state.source }),
+        body: JSON.stringify({ transactions: state.transactions, source: state.source, period: state.period }),
       });
       const data = await resp.json();
       if (!resp.ok || !data.ok) throw new Error(apiErrorMessage(data, resp.status));
@@ -226,11 +241,10 @@
   }
 
   // ---------- 렌더링 ----------
-  function statCard(k, v, s, cls) {
-    return el('div', { class: 'sum-card' + (cls ? ' ' + cls : '') },
-      el('div', { class: 'k', text: k }),
-      el('div', { class: 'v', text: v }),
-      s ? el('div', { class: 's' }, s) : null
+  function statItem(label, valueEl) {
+    return el('div', { class: 'stat' },
+      el('dt', { text: label }),
+      el('dd', {}, valueEl)
     );
   }
 
@@ -247,30 +261,37 @@
     $('weekBadge').textContent = '측정 주 ' + week + ' 주';
     $('footerWeek').textContent = '측정 주 ' + week + ' 주';
 
-    // 요약 카드
     const s = report.summary || {};
-    const period = s.period ? s.period.from + ' ~ ' + s.period.to : '';
-    const gapPill = el('span', { class: 'pill ' + (s.gap_level || ''), text: s.gap_label || '' });
-    const sum = $('summaryCards');
-    sum.replaceChildren(
-      statCard('전체 지출 합계', won(s.total_expense), '지출 ' + (s.expense_count || 0) + '건 · ' + period),
-      statCard('분석 카테고리', (s.categories_analyzed || 0) + '개', '내 소비가 잡힌 카테고리'),
-      statCard('AI 1위 브랜드 정렬도', pct(s.top1_alignment_pct), el('span', {}, '분석 대상 지출 ' + won(s.weighted_expense) + ' 기준 · AI 6곳이 1위로 꼽은 브랜드에 쓴 비중 ', gapPill), 'accent'),
-      statCard('AI 상위 3개 브랜드 정렬도', pct(s.top3_alignment_pct), '분석 대상 지출 ' + won(s.weighted_expense) + ' 기준 · 상위 3개 브랜드에 쓴 비중'),
-      statCard('격차 큰 카테고리', (s.gap_category_count || 0) + '곳', 'AI 1위 브랜드 지출 20% 미만')
+    const d = report.discovery || {};
+
+    // 핵심 문장 1개 + 한 줄 지표(숫자 상자 격자 대신)
+    $('headline').replaceChildren(
+      document.createTextNode('분석 지출 ' + won(s.weighted_expense) + ' 중 AI 1위 브랜드에 쓴 돈은 ' + won(s.top1_spend) + ', ' + pct(s.top1_alignment_pct) + '. '),
+      el('span', { class: 'pill ' + (s.gap_level || ''), text: s.gap_label || '' })
+    );
+    const period = s.period ? s.period.from + ' ~ ' + s.period.to : '기간 없음';
+    $('periodNote').textContent = '기간: ' + (report.period_label || '전체 기간') +
+      ' · 실제 거래 기간 ' + period + ' · 측정 주 ' + week + ' 주 순위와 비교';
+
+    $('summaryStats').replaceChildren(
+      statItem('전체 지출', won(s.total_expense) + (s.expense_count ? ' · 지출 ' + s.expense_count + '건' : '')),
+      statItem('분석 카테고리', (s.categories_analyzed || 0) + '개'),
+      statItem('AI 상위 3개 정렬도', pct(s.top3_alignment_pct)),
+      statItem('격차 큰 카테고리', (s.gap_category_count || 0) + '곳'),
+      statItem('AI 1위 = 내 최다 지출', (d.top1_my_match_categories || 0) + '/' + (d.analyzed_categories || s.categories_analyzed || 0))
     );
 
-    // 3줄 요약
+    // 내 소비와의 격차 요약
     const ins = $('insights');
     ins.replaceChildren(
-      el('h3', { text: '한눈에 보는 요약' }),
+      el('h3', { text: '이번 주 격차 요약' }),
       el('ul', {}, (report.insights || []).map((line) => el('li', { text: line })))
     );
 
-    // 카테고리 카드
-    const grid = $('categoryCards');
-    grid.replaceChildren();
-    (report.categories || []).forEach((cat) => grid.append(renderCategory(cat, report, s)));
+    // 카테고리 섹션(세로 리포트)
+    const stack = $('categoryCards');
+    stack.replaceChildren();
+    (report.categories || []).forEach((cat) => stack.append(renderCategory(cat, report, s)));
 
     // 기타 · 미수집
     const extra = $('extraCards');
@@ -290,6 +311,8 @@
         el('ul', {}, report.not_covered.map((c) => el('li', { text: c.label + ' · ' + c.count + '건 · ' + won(c.amount) })))
       ));
     }
+
+    renderNextSteps(report);
 
     $('report').hidden = false;
     $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -311,12 +334,20 @@
     const top1Label = cat.top1_label || (top1 && top1.name);
     const top1Names = (cat.top1_names && cat.top1_names.length) ? cat.top1_names : (top1 && top1.name ? [top1.name] : []);
     const hasTop1 = top1Names.length > 0;
+    const key = cat.category_key || '';
+
     const head = el('header', { class: 'cat-head' },
       el('div', {},
-        el('h3', { text: cat.label }),
+        el('h3', { id: 'cat-' + cat.id, text: cat.label }),
         el('div', { class: 'sub', text: '내 지출 ' + won(cat.my_total) + ' · 전체의 ' + pct(cat.share_of_total_pct) + ' · ' + cat.transaction_count + '건' })
       ),
       el('span', { class: 'pill ' + (cat.top1_share_pct < 20 ? 'medium' : ''), text: cat.top1_share_pct < 20 ? '격차 큼' : '비교' })
+    );
+
+    const links = el('p', { class: 'cat-links' },
+      el('a', { href: '/c/' + encodeURIComponent(cat.id), text: '이 카테고리 순위 자세히' }),
+      key ? el('span', { 'aria-hidden': 'true', text: ' · ' }) : null,
+      key ? extLink(genrankCategoryUrl(key), 'GenRank.com에서 이 카테고리 순위 보기 →') : null
     );
 
     let duel;
@@ -324,7 +355,10 @@
       duel = el('div', { class: 'duel' },
         el('div', { class: 'duel-row ai' },
           el('span', { class: 'duel-label', text: cat.top1_tied ? 'AI 6곳 종합 공동 1위' : 'AI 6곳 종합 1위' }),
-          el('span', { class: 'duel-value' }, top1Label, ' ', cat.top1_tied ? null : deltaEl(top1.delta, top1.previous_rank))
+          el('span', { class: 'duel-value' },
+            top1.slug ? el('a', { href: '/b/' + encodeURIComponent(top1.slug), text: top1Label }) : top1Label,
+            ' ', cat.top1_tied ? null : deltaEl(top1.delta, top1.previous_rank)
+          )
         ),
         el('div', { class: 'duel-row me' },
           el('span', { class: 'duel-label', text: '내 소비' }),
@@ -345,21 +379,28 @@
     const myBrands = el('div', { class: 'block' },
       el('h4', { text: '내 소비 상위 브랜드' }),
       el('ul', { class: 'brand-list' },
-        (cat.my_brands || []).slice(0, 6).map((b) =>
-          el('li', {},
-            el('span', { class: 'name' }, b.name),
+        (cat.my_brands || []).slice(0, 6).map((b) => {
+          const brandSlug = b.ranking_slug || b.slug;
+          const nameNode = brandSlug
+            ? el('a', { href: '/b/' + encodeURIComponent(brandSlug), text: b.name })
+            : el('span', { text: b.name });
+          return el('li', {},
+            el('span', { class: 'name' }, nameNode),
             el('span', { class: 'meta' },
               won(b.amount) + ' · ' + pct(b.share_pct) + ' · ',
-              b.rank ? ['AI ' + b.rank + '위 ', deltaEl(b.delta, b.previous_rank)] : 'AI 순위권 밖'
+              b.rank ? ['AI ' + b.rank + '위 ', deltaEl(b.delta, b.previous_rank)] : 'AI 순위권 밖',
+              brandSlug ? [' ', extLink(genrankBrandUrl(brandSlug), 'GenRank')] : null
             )
-          )
-        )
+          );
+        })
       )
     );
 
     const surfaces = el('div', { class: 'block' },
       el('h4', {},
         'AI 서비스별 1위 ',
+        el('span', { class: 'cap', text: '언급 수 기준' }),
+        ' ',
         (cat.distinct_surface_leaders || []).length > 1
           ? el('span', { class: 'chip diff', text: cat.distinct_surface_leaders.length + '갈래' })
           : el('span', { class: 'chip same', text: (cat.distinct_surface_leaders || []).length ? '한 곳' : '측정 없음' })
@@ -371,8 +412,11 @@
           if (!s.brand) cls += ' muted';
           else if (!hasTop1) cls += ' neutral';
           else if (top1Names.indexOf(s.brand) < 0) cls += ' diff';
+          const brandNode = s.brand
+            ? (s.slug ? el('a', { href: '/b/' + encodeURIComponent(s.slug), text: s.brand }) : s.brand)
+            : (s.label || '측정된 언급 없음');
           return el('span', { class: cls },
-            el('em', { text: s.surface }), ' → ', s.brand || s.label || '측정된 언급 없음'
+            el('em', { text: s.surface }), ' → ', brandNode
           );
         })
       )
@@ -404,14 +448,20 @@
         el('thead', {}, el('tr', {},
           el('th', { text: '순위' }), el('th', { text: '브랜드' }), el('th', { text: '변동' }), el('th', { text: '내 지출' })
         )),
-        el('tbody', {}, (cat.rankings || []).map((r) =>
-          el('tr', { class: r.is_mine ? 'mine' : '' },
+        el('tbody', {}, (cat.rankings || []).map((r) => {
+          const slug = r.slug || null;
+          const brandCell = el('td', {},
+            slug ? el('a', { href: '/b/' + encodeURIComponent(slug), text: r.name }) : r.name,
+            r.is_mine ? ' (내 소비)' : '',
+            slug ? [' ', extLink(genrankBrandUrl(slug), 'GenRank ↗')] : null
+          );
+          return el('tr', { class: r.is_mine ? 'mine' : '' },
             el('td', { class: 'num', text: (r.rank === null || r.rank === undefined) ? '–' : String(r.rank) }),
-            el('td', { text: r.name + (r.is_mine ? ' (내 소비)' : '') }),
+            brandCell,
             el('td', { class: 'num' }, deltaEl(r.delta, r.previous_rank)),
             el('td', { class: 'num', text: r.is_mine ? won(r.my_amount) : '-' })
-          )
-        ))
+          );
+        }))
       )
     );
 
@@ -429,13 +479,92 @@
     const foot = el('footer', { class: 'card-foot' },
       el('span', { text: '측정 주 ' + (cat.week_start || report.week_start) + ' 주' }),
       el('span', { 'aria-hidden': 'true', text: '·' }),
-      el('a', { href: 'https://www.genrank.com', target: '_blank', rel: 'noopener', text: '출처: GenRank.com' }),
+      extLink(GENRANK, '출처: GenRank.com'),
       el('span', { 'aria-hidden': 'true', text: '·' }),
       el('span', { text: 'AI 추천 언급 순위이며 품질·판매 순위 아님' })
     );
 
-    return el('article', { class: 'cat-card', 'aria-label': cat.label + ' 격차 카드' },
-      head, duel, myBrands, surfaces, moves, rankingTable, cites, foot
+    return el('article', { class: 'cat-section', 'aria-labelledby': 'cat-' + cat.id },
+      head, links, duel, myBrands, surfaces, moves, rankingTable, cites, foot
+    );
+  }
+
+  // ---------- 결과 뒤 이어서 할 일 ----------
+  function nextWeekStart(weekStart) {
+    if (!weekStart || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) return '';
+    const parts = weekStart.split('-').map(Number);
+    const d = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2] + 7));
+    return d.toISOString().slice(0, 10);
+  }
+
+  async function copyText(text, msgEl) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        msgEl.textContent = '복사했습니다.';
+        return;
+      }
+      throw new Error('no clipboard');
+    } catch (err) {
+      const input = document.querySelector('.share-url');
+      if (input) {
+        input.focus();
+        input.select();
+        try {
+          document.execCommand('copy');
+          msgEl.textContent = '복사했습니다.';
+          return;
+        } catch (err2) { /* fall through */ }
+      }
+      msgEl.textContent = '주소를 길게 눌러 복사해 주세요.';
+    }
+  }
+
+  function renderNextSteps(report) {
+    const box = $('nextSteps');
+    const cats = report.categories || [];
+    const worst = cats.slice().sort((a, b) => (a.top1_share_pct - b.top1_share_pct) || (b.my_total - a.my_total))[0];
+    const weekStart = report.week_start || '';
+    const nextWeek = nextWeekStart(weekStart);
+    const items = [];
+
+    if (worst) {
+      items.push(el('li', {},
+        el('strong', { text: '가장 어긋난 카테고리: ' + worst.label + '. ' }),
+        el('a', { href: '/c/' + encodeURIComponent(worst.id), text: '이 카테고리 순위 자세히' }),
+        worst.category_key ? [' · ', extLink(genrankCategoryUrl(worst.category_key), 'GenRank.com에서 전체 순위 보기')] : null
+      ));
+    }
+
+    items.push(el('li', {},
+      el('strong', { text: '카테고리별 순위 페이지: ' }),
+      el('span', { class: 'cat-nav inline' }, cats.map((c) =>
+        el('a', { href: '/c/' + encodeURIComponent(c.id), text: c.label })
+      ))
+    ));
+
+    const sharePath = (report.share && report.share.path) || '';
+    const shareUrl = sharePath ? location.origin + sharePath : '';
+    const shareInput = el('input', { type: 'text', readonly: true, class: 'share-url', value: shareUrl, 'aria-label': '공유 요약 링크' });
+    const copyBtn = el('button', { type: 'button', class: 'btn', text: '공유 링크 복사' });
+    const copyMsg = el('span', { class: 'share-msg', 'aria-live': 'polite' });
+    copyBtn.addEventListener('click', () => copyText(shareUrl, copyMsg));
+    items.push(el('li', {},
+      el('strong', { text: '요약 링크 공유: ' }),
+      el('div', { class: 'share-row' }, shareInput, copyBtn, copyMsg),
+      el('p', { class: 'share-note', text: (report.share && report.share.notice) || '입력한 소비 내역은 서버에 저장하지 않습니다. 공유 링크에는 집계 요약 수치만 담깁니다.' })
+    ));
+
+    items.push(el('li', {},
+      el('strong', { text: '다음 주 다시 보기: ' }),
+      (nextWeek ? '다음 측정 주는 ' + nextWeek + '에 시작합니다. ' : '') +
+      '이 페이지를 북마크해 두고 새 주 순위가 나오면 다시 확인하세요. ',
+      el('a', { href: '/', text: '처음부터 다시 하기' })
+    ));
+
+    box.replaceChildren(
+      el('h2', { id: 'nextTitle', class: 'section-title', text: '이어서 할 일' }),
+      el('ol', { class: 'next-list' }, items)
     );
   }
 
@@ -444,6 +573,10 @@
     $('btnDemo').addEventListener('click', loadDemo);
     $('btnReport').addEventListener('click', requestReport);
     $('btnParseSms').addEventListener('click', parseSms);
+    $('periodSelect').addEventListener('change', (event) => {
+      state.period = event.target.value || 'all';
+      if (state.transactions.length && !state.busy) requestReport();
+    });
     $('fileInput').addEventListener('change', (event) => {
       const file = event.target.files && event.target.files[0];
       if (file) parseFile(file);
