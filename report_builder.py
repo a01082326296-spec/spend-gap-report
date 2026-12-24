@@ -362,6 +362,8 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         my_brands.append({
             "name": brand_display(grp),
             "slug": brand["slug"] if brand else None,
+            # GenRank 순위·브랜드 페이지 링크에는 스냅샷 행의 slug를 우선 쓴다.
+            "ranking_slug": matched_row.get("slug") if matched_row else None,
             "amount": grp["amount"],
             "count": grp["count"],
             "share_pct": _pct(grp["amount"], cat_total),
@@ -495,8 +497,11 @@ def build_report(transactions, snapshot: dict) -> dict:
 
     dates = sorted(t["date"] for t in clean_txns if t.get("date"))
 
-    # ---- 3줄 요약 ----
+    # ---- 요약(내 소비와의 격차 중심) ----
     insights = []
+    match_count = 0
+    gap_count = 0
+    biggest = None
     if covered_blocks:
         insights.append(
             "분석 대상 카테고리 지출 %s원 중 AI 6곳이 1위로 꼽은 브랜드에 쓴 돈은 %s원(%d%%)입니다."
@@ -510,15 +515,35 @@ def build_report(transactions, snapshot: dict) -> dict:
                    format(biggest["top1_spend"], ","), biggest["top1_share_pct"],
                    biggest.get("my_top_brand") or "-")
             )
-        split_cats = [b for b in covered_blocks if b["surface_split"]]
-        if split_cats:
-            b = split_cats[0]
-            parts = []
-            for s in b["surface_leaders"][:6]:
-                parts.append("%s→%s" % (s["surface"], s.get("brand") or "측정된 언급 없음"))
+        # 발견 문장은 '내 소비와의 격차' 중심으로만 둔다(표면별 1위 비교는 카드의 보조 정보).
+        for b in covered_blocks:
+            my_top = b.get("my_top_brand")
+            names = b.get("top1_names") or []
+            if my_top and any(normalize_text(n) == normalize_text(my_top) for n in names):
+                match_count += 1
+            if b["top1_share_pct"] < 20:
+                gap_count += 1
+        if match_count:
             insights.append(
-                "%s AI 서비스별 1위가 %d갈래로 갈렸습니다: %s"
-                % (_topic(b["label"]), len(b["distinct_surface_leaders"]), ", ".join(parts))
+                "AI 1위 브랜드와 내 최다 지출 브랜드가 같은 카테고리는 %d곳 중 %d곳입니다."
+                % (len(covered_blocks), match_count)
+            )
+        else:
+            insights.append(
+                "AI 1위 브랜드와 내 최다 지출 브랜드가 같은 카테고리는 %d곳 중 0곳입니다."
+                % len(covered_blocks)
+            )
+        if gap_count:
+            insights.append(
+                "내 소비와의 격차가 큰 카테고리(AI 1위 브랜드 지출 비중 20%% 미만)는 %d곳 중 %d곳입니다."
+                % (len(covered_blocks), gap_count)
+            )
+        aligned = max(covered_blocks, key=lambda b: (b["top1_share_pct"], b["my_total"]))
+        if aligned.get("top1"):
+            insights.append(
+                "가장 잘 맞는 카테고리: %s — AI 1위 '%s'에 쓴 돈은 %s원(%d%%)입니다."
+                % (aligned["label"], aligned.get("top1_label") or aligned["top1"]["name"],
+                   format(aligned["top1_spend"], ","), aligned["top1_share_pct"])
             )
         movers_up = sum(1 for b in covered_blocks for m in b["rank_moves"] if (m.get("delta") or 0) > 0)
         movers_down = sum(1 for b in covered_blocks for m in b["rank_moves"] if (m.get("delta") or 0) < 0)
@@ -585,6 +610,13 @@ def build_report(transactions, snapshot: dict) -> dict:
             "gap_category_count": sum(1 for b in covered_blocks if b["top1_share_pct"] < 20),
         },
         "categories": covered_blocks,
+        "discovery": {
+            "top1_my_match_categories": match_count,
+            "analyzed_categories": len(covered_blocks),
+            "gap_categories": gap_count,
+            "biggest_gap_category": biggest.get("id") if biggest else None,
+            "biggest_gap_label": biggest.get("label") if biggest else None,
+        },
         "not_covered": not_covered,
         "unmatched": {
             "count": len(unmatched),

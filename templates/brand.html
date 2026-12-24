@@ -1,0 +1,63 @@
+{% extends "public_base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <span>{{ brand.name }}</span></nav>
+
+<section class="page-head">
+  <p class="eyebrow">GenRank 브랜드 순위 · {{ brand.appearances|length }}개 카테고리</p>
+  <h1>{{ brand.name }}</h1>
+  {% if brand.appearances and brand.appearances[0].in_top10 %}
+  <p class="page-desc">
+    이번 주 GenRank AI 추천 순위에 오른 브랜드입니다. 아래에는 6개 카테고리 상위 10개 행에서 확인된 순위만 표시합니다.
+    AI 추천 언급 순위이며 품질·판매 순위가 아닙니다.
+  </p>
+  {% else %}
+  <p class="page-desc">
+    이 브랜드는 내 소비 매칭 규칙에 등록된 브랜드입니다. 이번 주 6개 카테고리 상위 10개 행에는 아직 없습니다.
+    AI 추천 언급 순위이며 품질·판매 순위가 아닙니다.
+  </p>
+  {% endif %}
+</section>
+
+{% for a in brand.appearances %}
+<section class="panel" aria-labelledby="cat-{{ a.category_id }}">
+  <h2 id="cat-{{ a.category_id }}">{{ a.category_label }} <span class="cap">{{ a.category_name }}</span></h2>
+  <p class="rank-line">
+    {% if a.rank %}
+      이번 주 <strong>{{ a.rank }}위</strong>{% if a.previous_rank %} (전주 {{ a.previous_rank }}위){% endif %}
+      · 점수 {{ '%.1f'|format(a.score) if a.score is not none else '-' }}
+      · 측정 주 {{ a.week_start }} 주
+    {% else %}
+      이번 주 상위 10위 밖 · 측정 주 {{ a.week_start }} 주
+    {% endif %}
+  </p>
+  <p class="source-links">
+    {% if a.genrank_url %}
+    <a class="btn primary" href="{{ a.genrank_url }}" target="_blank" rel="noopener">GenRank.com에서 {{ brand.name }} 페이지 보기 →</a>
+    {% else %}
+    <a class="btn primary" href="{{ a.genrank_category_url }}" target="_blank" rel="noopener">GenRank.com에서 {{ a.category_label }} 순위 보기 →</a>
+    {% endif %}
+    <a class="btn" href="{{ a.category_url }}">{{ a.category_label }} 순위 자세히</a>
+  </p>
+  {% if a.history %}
+  <h3>최근 주간 순위</h3>
+  <div class="table-wrap">
+    <table class="rank-table">
+      <thead><tr><th>측정 주</th><th>순위</th></tr></thead>
+      <tbody>
+        {% for p in a.history %}
+        <tr><td>{{ p.week_start }}</td><td class="num">{{ p.rank if p.rank else '–' }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endif %}
+  <p class="panel-foot">측정 주 {{ a.week_start }} 주 · <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a> · AI 추천 언급 순위이며 품질·판매 순위 아님</p>
+</section>
+{% endfor %}
+
+<nav class="cat-nav" aria-label="카테고리별 순위">
+  {% for c in other_categories %}
+  <a href="{{ c.internal_url }}">{{ c.label }}</a>
+  {% endfor %}
+</nav>
+{% endblock %}

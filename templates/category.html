@@ -1,0 +1,87 @@
+{% extends "public_base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <span>{{ category.label }}</span></nav>
+
+<section class="page-head">
+  <p class="eyebrow">GenRank 주간 AI 추천 순위 · {{ category.label }}</p>
+  <h1>{{ category.label }} 이번 주 AI 1위는 <span class="hl">{{ category.top1_label or '표시할 1위 없음' }}</span></h1>
+  <p class="page-desc">
+    측정 주 <strong>{{ category.week_start }}</strong> 주 · GenRank 카테고리 <strong>{{ category.name }}</strong>
+    · 측정법 {{ category.methodology_version or '-' }}. 아래 순위는 GenRank.com의 주간 측정값이며
+    AI 추천 언급 순위입니다(품질·판매 순위 아님).
+  </p>
+  <p class="source-links">
+    <a class="btn primary" href="{{ category.genrank_url }}" target="_blank" rel="noopener">GenRank.com에서 이 카테고리 순위 보기 →</a>
+    <a class="btn" href="/">내 소비와 비교하기</a>
+  </p>
+</section>
+
+<section class="panel" aria-labelledby="rankTitle">
+  <h2 id="rankTitle">이번 주 AI 종합 순위 상위 {{ category.rankings|length }}개</h2>
+  {% if category.rankings %}
+  <div class="table-wrap">
+    <table class="rank-table wide">
+      <thead>
+        <tr><th>순위</th><th>브랜드</th><th>변동</th><th>점수</th><th>GenRank 원문</th></tr>
+      </thead>
+      <tbody>
+        {% for r in category.rankings %}
+        <tr{% if r.rank == 1 %} class="mine"{% endif %}>
+          <td class="num">{{ r.rank if r.rank else '–' }}</td>
+          <td>
+            {% if r.internal_url %}<a href="{{ r.internal_url }}">{{ r.name }}</a>{% else %}{{ r.name }}{% endif %}
+          </td>
+          <td class="num">
+            {% if r.delta is not none %}{% if r.delta > 0 %}▲{{ r.delta }}{% elif r.delta < 0 %}▼{{ r.delta|abs }}{% else %}–{% endif %}
+            {% elif r.previous_rank is none %}NEW{% else %}–{% endif %}
+          </td>
+          <td class="num">{{ '%.1f'|format(r.score) if r.score is not none else '-' }}</td>
+          <td>{% if r.genrank_url %}<a href="{{ r.genrank_url }}" target="_blank" rel="noopener">브랜드 페이지 ↗</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">측정 주 {{ category.week_start }} 주 · <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a> · AI 추천 언급 순위이며 품질·판매 순위 아님</p>
+  {% else %}
+  <p class="moves-empty">이번 주 순위 응답이 비어 있습니다.</p>
+  {% endif %}
+</section>
+
+{% if category.surface_leaders %}
+<section class="panel" aria-labelledby="surfaceTitle">
+  <h2 id="surfaceTitle">AI 서비스별 1위 <span class="cap">언급 수 기준</span></h2>
+  <div class="chips">
+    {% for s in category.surface_leaders %}
+    <span class="chip{% if not s.brand %} muted{% endif %}">
+      <em>{{ s.surface }}</em> → {% if s.brand %}{% if s.slug %}<a href="/b/{{ s.slug|urlencode }}">{{ s.brand }}</a>{% else %}{{ s.brand }}{% endif %}{% else %}{{ s.label or '측정된 언급 없음' }}{% endif %}
+    </span>
+    {% endfor %}
+  </div>
+  <p class="panel-foot">각 AI 서비스가 이 카테고리 답변에서 가장 많이 언급한 브랜드입니다(언급 수 기준).</p>
+</section>
+{% endif %}
+
+{% if category.citations %}
+<section class="panel" aria-labelledby="citeTitle">
+  <h2 id="citeTitle">AI 답변에 인용된 출처 (상위 도메인)</h2>
+  <div class="chips">
+    {% for d in category.citations %}
+    <span class="chip"><em>{{ d.domain }}</em> · {{ d.responses or 0 }}답변</span>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="panel" aria-labelledby="compareTitle">
+  <h2 id="compareTitle">내 소비와 어떻게 다른지 보기</h2>
+  <p class="page-desc">내 카드·문자·CSV 소비 내역을 넣으면 이 카테고리의 AI 1위 브랜드와 내 지출의 격차를 계산해 줍니다. 합성 데모 120건으로 바로 해 볼 수 있습니다.</p>
+  <p class="source-links"><a class="btn primary" href="/">내 소비 격차 리포트 만들기</a></p>
+</section>
+
+<nav class="cat-nav" aria-label="다른 카테고리">
+  {% for c in other_categories %}
+  <a href="{{ c.internal_url }}">{{ c.label }}</a>
+  {% endfor %}
+</nav>
+{% endblock %}

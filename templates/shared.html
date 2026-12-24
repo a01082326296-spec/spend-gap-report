@@ -1,0 +1,56 @@
+{% extends "public_base.html" %}
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">공유된 소비 격차 요약 · 측정 주 {{ data.week_start }} 주</p>
+  <h1>분석 지출 {{ data.weighted_expense|won }} 중 AI 1위 브랜드에 쓴 돈 {{ data.top1_spend|won }}, {{ data.top1_alignment_pct }}%</h1>
+  <p class="page-desc">
+    {% if data.gap_label %}<span class="pill {{ data.gap_level }}">{{ data.gap_label }}</span> · {% endif %}
+    측정 주 {{ data.week_start }} 주 순위와 비교한 집계 요약입니다.
+    {% if data.period_label %}기간: {{ data.period_label }}.{% endif %}
+    {% if data.period_from and data.period_to %} 실제 거래 기간 {{ data.period_from }} ~ {{ data.period_to }}.{% endif %}
+    출처: GenRank.com · AI 추천 언급 순위이며 품질·판매 순위 아님.
+  </p>
+</section>
+
+<dl class="stats-line">
+  <div class="stat"><dt>전체 지출</dt><dd>{{ data.total_expense|won }}{% if data.expense_count %} <span class="stat-sub">지출 {{ data.expense_count }}건</span>{% endif %}</dd></div>
+  <div class="stat"><dt>분석 카테고리</dt><dd>{{ data.categories_analyzed }}개</dd></div>
+  <div class="stat"><dt>AI 상위 3개 정렬도</dt><dd>{{ data.top3_alignment_pct }}%</dd></div>
+  <div class="stat"><dt>격차 큰 카테고리</dt><dd>{{ data.gap_category_count }}곳</dd></div>
+</dl>
+
+<section class="panel" aria-labelledby="catTitle">
+  <h2 id="catTitle">카테고리별 격차 요약</h2>
+  {% if data.categories %}
+  <div class="table-wrap">
+    <table class="rank-table wide">
+      <thead>
+        <tr><th>카테고리</th><th>이번 주 AI 1위</th><th>AI 1위에 쓴 돈</th><th>내 지출</th><th>비중</th></tr>
+      </thead>
+      <tbody>
+        {% for c in data.categories %}
+        <tr>
+          <td>{% if c.id %}<a href="/c/{{ c.id }}">{{ c.label }}</a>{% else %}{{ c.label }}{% endif %}</td>
+          <td>{{ c.top1_label or '표시할 1위 없음' }}</td>
+          <td class="num">{{ c.top1_spend|won }}</td>
+          <td class="num">{{ c.my_total|won }}</td>
+          <td class="num">{{ c.top1_share_pct }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="moves-empty">요약에 담긴 카테고리가 없습니다.</p>
+  {% endif %}
+</section>
+
+<section class="panel share-panel">
+  <h2>이 링크에 담긴 것</h2>
+  <p class="share-note">{{ share_notice }}</p>
+  <p class="source-links">
+    <a class="btn primary" href="/">내 소비로 내 리포트 만들기</a>
+    <a class="btn" href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com →</a>
+  </p>
+</section>
+{% endblock %}

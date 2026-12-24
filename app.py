@@ -2,25 +2,35 @@
 """소비 격차 리포트 — AI가 고른 1위, 나는 어디에 썼나 (GenRank 2027 개발 트랙 프로토타입).
 
 Flask 서버:
-- `/api/demo`   합성 데모 120건
-- `/api/parse`  소비 CSV·TSV·문자 파서 (요청 안에서만 처리, 저장 없음)
-- `/api/report` 소비 내역 × GenRank.com API v2 주간 스냅샷 → 격차 리포트
-- `/api/snapshot` 주간 스냅샷 상태·갱신
-- `/api/health` 모드(실 API / 샘플)와 측정 주
+- `/`                     메인 화면(첫 HTML에 이번 주 AI 1위 SSR 블록 포함)
+- `/c/<id>`               카테고리 주간 순위 서버 렌더 페이지
+- `/b/<slug>`             브랜드 페이지(6개 카테고리 상위 10개 행 + 내 소비 매칭 브랜드만)
+- `/r/<token>`            공유 요약(집계 수치만 URL 토큰, 서버 저장 없음)
+- `/robots.txt`, `/sitemap.xml`
+- `/api/demo`             합성 데모 120건
+- `/api/parse`            소비 CSV·TSV·문자 파서 (요청 안에서만 처리, 저장 없음)
+- `/api/report`           소비 내역 × GenRank.com API v2 주간 스냅샷 → 격차 리포트
+- `/api/snapshot`         주간 스냅샷 상태·갱신
+- `/api/health`           모드(실 API / 샘플)와 측정 주
 
 GenRank API 키는 환경변수 GENRANK_API_KEY로만 읽는다. 브라우저에는 절대 내려보내지 않는다.
+GENRANK_REQUIRE_LIVE=1 이면 키가 없거나 샘플 모드일 때 조용히 샘플로 뜨지 않고 기동을 중단한다.
 """
 from __future__ import annotations
 
 import json
 import os
+import time
+from datetime import date, timedelta
 from pathlib import Path
 
 from flask import Flask, Response, jsonify, render_template, request
 
 import parser as spend_parser
+import public_pages
 from cache_store import CacheStore
 from genrank_client import GenRankClient, GenRankError
+from mapper import CATEGORY_RULES, RULE_BY_ID
 from mock_data import MockGenRankClient
 from report_builder import (FIXED_NOTICE, ATTRIBUTION, ValidationError, build_report,
                             sanitize_transactions)
@@ -28,6 +38,12 @@ from snapshot_service import (SnapshotService, SnapshotUnavailable,
                               load_category_key_overrides, parse_category_ids)
 
 BASE_DIR = Path(__file__).resolve().parent
+PERIOD_KEYS = ("all", "week", "4w")
+SNAPSHOT_FAIL_TTL = 30.0
+
+HOME_TITLE = "소비 격차 리포트 — AI가 고른 1위, 나는 어디에 썼나"
+HOME_DESCRIPTION = ("내 소비 내역을 GenRank.com의 주간 AI 추천 순위에 비추어, "
+                    "AI 6곳이 꼽은 1위 브랜드와 내 지출의 격차를 보여 주는 리포트.")
 
 
 def _load_dotenv(path: Path) -> None:
@@ -57,6 +73,47 @@ def _demo_items() -> tuple[list[dict], dict]:
     return items, meta
 
 
+def _period_range(week_start: str | None, period: str):
+    if period not in ("week", "4w") or not week_start:
+        return None
+    try:
+        w = date.fromisoformat(str(week_start)[:10])
+    except ValueError:
+        return None
+    if period == "week":
+        return w, w + timedelta(days=6)
+    return w - timedelta(days=21), w + timedelta(days=6)
+
+
+def _period_label(week_start: str | None, period: str) -> str:
+    rng = _period_range(week_start, period)
+    if rng is None:
+        return "전체 기간"
+    start, end = rng
+    name = "측정 주" if period == "week" else "최근 4주"
+    return "%s (%s~%s)" % (name, start.isoformat(), end.isoformat())
+
+
+def _filter_period(transactions: list[dict], week_start: str | None, period: str) -> list[dict]:
+    rng = _period_range(week_start, period)
+    if rng is None:
+        return transactions
+    start_s, end_s = rng[0].isoformat(), rng[1].isoformat()
+    out = []
+    for t in transactions:
+        d = t.get("date") or ""
+        if len(d) == 10 and start_s <= d <= end_s:
+            out.append(t)
+    return out
+
+
+def _won_filter(value) -> str:
+    try:
+        return format(int(round(float(value))), ",") + "원"
+    except (TypeError, ValueError):
+        return str(value)
+
+
 def create_app(settings: dict | None = None) -> Flask:
     _load_dotenv(BASE_DIR / ".env")
     overrides = dict(settings or {})
@@ -76,8 +133,17 @@ def create_app(settings: dict | None = None) -> Flask:
     cache_dir = cfg("GENRANK_CACHE_DIR", str(BASE_DIR / "cache"))
     timeout = float(cfg("GENRANK_TIMEOUT", "15") or 15)
     force_sample = cfg("GENRANK_FORCE_SAMPLE", "").lower() in ("1", "true", "yes")
+    require_live = cfg("GENRANK_REQUIRE_LIVE", "").lower() in ("1", "true", "yes")
+    public_base_url = cfg("GENRANK_PUBLIC_BASE_URL", "").strip()
     key_overrides = load_category_key_overrides(cfg("GENRANK_CATEGORY_KEYS", ""))
     category_ids = parse_category_ids(cfg("GENRANK_SNAPSHOT_CATEGORIES", ""), key_overrides)
+
+    if require_live and (not api_key or force_sample):
+        reason = "GENRANK_FORCE_SAMPLE이 켜져" if force_sample else "GENRANK_API_KEY가 비어"
+        raise RuntimeError(
+            "GENRANK_REQUIRE_LIVE=1 이지만 %s 있어 실 API 모드로 시작할 수 없습니다. "
+            "샘플 모드로 대체하지 않았습니다. 키를 설정하거나 GENRANK_REQUIRE_LIVE를 끄세요." % reason
+        )
 
     cache = CacheStore(cache_dir)
     use_sample = (not api_key) or force_sample
@@ -90,23 +156,66 @@ def create_app(settings: dict | None = None) -> Flask:
 
     service = SnapshotService(client, cache, language=language, category_ids=category_ids,
                               category_key_overrides=key_overrides)
-    app.extensions["genrank"] = {
+    state = {
         "client": client, "cache": cache, "service": service, "sample": use_sample,
         "language": language, "category_ids": category_ids,
+        "_snap_fail": {"at": 0.0, "error": None},
     }
+    app.extensions["genrank"] = state
+
+    app.jinja_env.filters["won"] = _won_filter
+    app.jinja_env.globals["genrank_category_url"] = lambda key: public_pages.genrank_category_url(key, language)
+    app.jinja_env.globals["genrank_brand_url"] = lambda slug: public_pages.genrank_brand_url(slug, language)
 
     def api_error(status: int, code: str, message: str, **extra):
         payload = {"ok": False, "error": {"status": status, "code": code, "message": message}}
         payload["error"].update({k: v for k, v in extra.items() if v is not None})
         return jsonify(payload), status
 
-    def _metadata() -> dict:
-        return {
-            "service": "소비 격차 리포트",
+    def _public_base() -> str:
+        if public_base_url:
+            return public_base_url.rstrip("/")
+        return request.url_root.rstrip("/")
+
+    def _public_url(path: str) -> str:
+        if not path.startswith("/"):
+            path = "/" + path
+        return _public_base() + path
+
+    def _og_image_url() -> str:
+        return _public_url("/static/og-image.png")
+
+    def _page_ctx(**extra) -> dict:
+        ctx = {
+            "page_title": HOME_TITLE,
+            "page_description": HOME_DESCRIPTION,
+            "canonical": _public_url(request.path),
+            "og_image": _og_image_url(),
             "week_start": None,
-            "attribution": dict(ATTRIBUTION),
-            "fixed_notice": FIXED_NOTICE,
         }
+        ctx.update(extra)
+        return ctx
+
+    def _try_snapshot():
+        """캐시된 스냅샷을 우선 쓰고, 없으면 한 번 받아 본다. 실패는 30초간 기억한다."""
+        try:
+            snap = service.peek_snapshot()
+        except Exception:  # peek은 실패해도 None을 돌려주지만 방어
+            snap = None
+        if snap:
+            return snap, None
+        fail = state["_snap_fail"]
+        now = time.time()
+        if fail["error"] is not None and now - fail["at"] < SNAPSHOT_FAIL_TTL:
+            return None, fail["error"]
+        try:
+            snap = service.get_snapshot()
+            fail["at"], fail["error"] = 0.0, None
+            return snap, None
+        except SnapshotUnavailable as exc:
+            err = {"code": exc.code, "message": exc.message, "retry_after": exc.retry_after}
+            fail["at"], fail["error"] = now, err
+            return None, err
 
     @app.after_request
     def _headers(resp):
@@ -119,7 +228,96 @@ def create_app(settings: dict | None = None) -> Flask:
     # ---------- 화면 ----------
     @app.get("/")
     def index():
-        return render_template("index.html", attribution=ATTRIBUTION, fixed_notice=FIXED_NOTICE)
+        snap, _err = _try_snapshot()
+        ssr = public_pages.build_home_ssr(snap, language)
+        return render_template(
+            "index.html", attribution=ATTRIBUTION, fixed_notice=FIXED_NOTICE,
+            ssr=ssr, sample=use_sample, require_live=require_live,
+            **_page_ctx(canonical=_public_url("/"), week_start=(snap or {}).get("week_start"))
+        )
+
+    @app.get("/c/<cid>")
+    def category_page(cid):
+        snap, err = _try_snapshot()
+        if not snap:
+            return render_template(
+                "public_error.html",
+                message=(err or {}).get("message") or "주간 스냅샷을 불러오지 못했습니다.",
+                categories=[], **_page_ctx(page_title="카테고리 순위를 불러오지 못했습니다 | 소비 격차 리포트")
+            ), 503
+        views = public_pages.build_category_views(snap, language)
+        view = next((v for v in views if v["id"] == cid), None)
+        if view is None:
+            return _render_not_found(snap)
+        other = [v for v in views if v["id"] != cid]
+        top1 = view["top1_label"] or "표시할 1위 없음"
+        title = "%s — 이번 주 AI 추천 1위 %s | 소비 격차 리포트" % (view["label"], top1)
+        desc = ("%s 이번 주 GenRank AI 추천 1위는 %s(측정 주 %s). 상위 %d개 브랜드와 AI 서비스별 1위, "
+                "출처: GenRank.com." % (view["label"], top1, view["week_start"], len(view["rankings"])))
+        return render_template(
+            "category.html", category=view, other_categories=other,
+            **_page_ctx(page_title=title, page_description=desc,
+                        canonical=_public_url("/c/" + view["id"]), week_start=view["week_start"])
+        )
+
+    @app.get("/b/<slug>")
+    def brand_page(slug):
+        snap, err = _try_snapshot()
+        if not snap:
+            return render_template(
+                "public_error.html",
+                message=(err or {}).get("message") or "주간 스냅샷을 불러오지 못했습니다.",
+                categories=[], **_page_ctx(page_title="브랜드 순위를 불러오지 못했습니다 | 소비 격차 리포트")
+            ), 503
+        brand = public_pages.find_brand(snap, slug, language)
+        if brand is None:
+            return _render_not_found(snap)
+        views = public_pages.build_category_views(snap, language)
+        first = brand["appearances"][0]
+        if first["rank"]:
+            title = "%s — %s AI 추천 %d위 | 소비 격차 리포트" % (
+                brand["name"], first["category_label"], first["rank"])
+            desc = ("%s가 GenRank %s 이번 주 AI 추천 순위 %d위(측정 주 %s)에 올랐습니다. "
+                    "출처: GenRank.com." % (brand["name"], first["category_label"], first["rank"],
+                                            first["week_start"]))
+        else:
+            title = "%s — 내 소비 매칭 브랜드 | 소비 격차 리포트" % brand["name"]
+            desc = ("%s는 이 서비스의 소비 매칭 규칙에 등록된 브랜드입니다. 이번 주 %s 상위 10위 밖입니다. "
+                    "출처: GenRank.com." % (brand["name"], first["category_label"]))
+        return render_template(
+            "brand.html", brand=brand, other_categories=views,
+            **_page_ctx(page_title=title, page_description=desc,
+                        canonical=_public_url("/b/" + public_pages.quote_slug(brand["slug"])),
+                        week_start=first["week_start"])
+        )
+
+    @app.get("/r/<token>")
+    def shared_report(token):
+        data = public_pages.decode_share_token(token)
+        if data is None:
+            return _render_not_found()
+        title = "내 소비 격차 요약 — AI 1위 브랜드에 쓴 돈 %d%% | 소비 격차 리포트" % data["top1_alignment_pct"]
+        desc = ("분석 지출 %s 중 AI 1위 브랜드에 쓴 돈 %s(%d%%). 측정 주 %s. 집계 요약 수치만 링크에 담긴 공유 페이지입니다. "
+                "출처: GenRank.com." % (format(data["weighted_expense"], ","),
+                                        format(data["top1_spend"], ","), data["top1_alignment_pct"],
+                                        data["week_start"] or "-"))
+        return render_template(
+            "shared.html", data=data, share_notice=public_pages.SHARE_NOTICE,
+            **_page_ctx(page_title=title, page_description=desc,
+                        canonical=_public_url("/r/" + token), week_start=data["week_start"])
+        )
+
+    # ---------- 검색 노출 ----------
+    @app.get("/robots.txt")
+    def robots_txt():
+        body = "User-agent: *\nAllow: /\n\nSitemap: %s\n" % _public_url("/sitemap.xml")
+        return Response(body, mimetype="text/plain")
+
+    @app.get("/sitemap.xml")
+    def sitemap_xml():
+        snap, _err = _try_snapshot()
+        body = public_pages.build_sitemap_xml(_public_base(), snap, language)
+        return Response(body, mimetype="application/xml; charset=utf-8")
 
     # ---------- 상태 ----------
     @app.get("/api/health")
@@ -129,6 +327,7 @@ def create_app(settings: dict | None = None) -> Flask:
             "mode": "sample" if use_sample else "live",
             "sample": use_sample,
             "has_api_key": bool(api_key) and not force_sample,
+            "require_live": require_live,
             "language": language,
             "category_ids": category_ids,
             "attribution": dict(ATTRIBUTION),
@@ -137,6 +336,10 @@ def create_app(settings: dict | None = None) -> Flask:
             "snapshot_built_at": None,
             "snapshot_ready": False,
             "sample_note": None,
+            "sample_reason": (("force_sample" if force_sample else "missing_api_key")
+                              if use_sample else None),
+            "degraded": bool(use_sample),
+            "live_ok": False,
         }
         try:
             week = service.latest_week()
@@ -154,6 +357,15 @@ def create_app(settings: dict | None = None) -> Flask:
         if use_sample:
             from mock_data import SAMPLE_NOTICE
             out["sample_note"] = SAMPLE_NOTICE
+        out["live_ok"] = bool(
+            (not use_sample) and out.get("snapshot_ready") and not out.get("stale")
+            and not out.get("week_start_error")
+        )
+        if require_live and not out["live_ok"]:
+            out["ok"] = False
+            out["error"] = {"status": 503, "code": "LIVE_REQUIRED",
+                            "message": "GENRANK_REQUIRE_LIVE=1 이지만 실 API 스냅샷이 준비되지 않았습니다."}
+            return jsonify(out), 503
         return jsonify(out)
 
     # ---------- 데모 · 템플릿 ----------
@@ -208,6 +420,9 @@ def create_app(settings: dict | None = None) -> Flask:
         transactions = body.get("transactions")
         if transactions is None:
             return api_error(400, "MISSING_TRANSACTIONS", "transactions(거래 목록)가 필요합니다.")
+        period = str(body.get("period") or "all").strip().lower()
+        if period not in PERIOD_KEYS:
+            return api_error(400, "INVALID_PERIOD", "period는 all·week·4w 중 하나여야 합니다.")
         try:
             clean, _dropped = sanitize_transactions(transactions)
         except ValidationError as exc:
@@ -220,11 +435,23 @@ def create_app(settings: dict | None = None) -> Flask:
             status = exc.status if exc.status in (429, 503) else 503
             return api_error(status, exc.code, exc.message,
                              retry_after=exc.retry_after, details=exc.errors)
+        week_start = snap.get("week_start")
+        label = _period_label(week_start, period)
+        filtered = _filter_period(clean, week_start, period)
+        if not filtered:
+            return api_error(400, "EMPTY_PERIOD",
+                             "선택한 기간(%s)에 거래가 없습니다. 다른 기간을 선택해 주세요." % label)
         try:
-            report = build_report(clean, snap)
+            report = build_report(filtered, snap)
         except ValidationError as exc:
             return api_error(400, exc.code, exc.message)
         report["source"] = str(body.get("source") or "unknown")[:20]
+        report["period_key"] = period
+        report["period_label"] = label
+        rng = _period_range(week_start, period)
+        report["period_range"] = ({"from": rng[0].isoformat(), "to": rng[1].isoformat()}
+                                  if rng else None)
+        report["share"] = public_pages.share_info(report)
         return jsonify(report)
 
     @app.get("/api/snapshot")
@@ -246,12 +473,23 @@ def create_app(settings: dict | None = None) -> Flask:
         return jsonify(summary)
 
     # ---------- 오류 ----------
+    def _render_not_found(snap=None):
+        views = public_pages.build_category_views(snap, language) if snap else []
+        if not views:
+            views = [{"id": r["id"], "label": r["label"], "internal_url": "/c/" + r["id"]}
+                     for r in CATEGORY_RULES]
+        return render_template(
+            "not_found.html", categories=views,
+            **_page_ctx(page_title="페이지를 찾을 수 없습니다 | 소비 격차 리포트",
+                        page_description="요청한 페이지가 없습니다. 카테고리별 이번 주 GenRank AI 추천 순위를 볼 수 있습니다.")
+        ), 404
+
     @app.errorhandler(404)
     def _not_found(_exc):
         if request.path.startswith("/api/"):
             return api_error(404, "NOT_FOUND", "없는 API 경로입니다.")
-        return render_template("index.html", attribution=ATTRIBUTION,
-                               fixed_notice=FIXED_NOTICE), 404
+        snap, _err = _try_snapshot()
+        return _render_not_found(snap)
 
     @app.errorhandler(405)
     def _method_not_allowed(_exc):

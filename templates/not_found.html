@@ -1,0 +1,14 @@
+{% extends "public_base.html" %}
+{% block content %}
+<section class="page-head">
+  <p class="eyebrow">404</p>
+  <h1>페이지를 찾을 수 없습니다</h1>
+  <p class="page-desc">주소를 다시 확인해 주세요. 브랜드 페이지는 6개 카테고리 상위 10개 행과 내 소비 매칭 브랜드만 제공합니다.</p>
+  <p class="source-links"><a class="btn primary" href="/">홈으로 가기</a></p>
+</section>
+<nav class="cat-nav" aria-label="카테고리별 순위">
+  {% for c in categories %}
+  <a href="{{ c.internal_url }}">{{ c.label }}</a>
+  {% endfor %}
+</nav>
+{% endblock %}
