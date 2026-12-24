@@ -8,7 +8,7 @@
 
 ## 1. 무엇을 보여 주나
 
-내 소비 내역을 카테고리 6종(커피 전문점·음식 배달·밀키트·이커머스·쇼핑·패션·의류·OTT 스트리밍·통신)에 매핑한 뒤, 카테고리마다 다음을 한 장의 카드로 비교합니다.
+내 소비 내역을 카테고리 6종(커피 전문점·음식 배달·밀키트·이커머스·쇼핑·패션·의류·OTT 스트리밍·통신)에 매핑한 뒤, 카테고리마다 다음을 세로 리포트 한 장으로 비교합니다.
 
 | # | 화면 요소 | 쓰는 GenRank API v2 데이터 |
 |---|---|---|
@@ -22,8 +22,11 @@
 
 - **합성 데모 120건** 버튼 하나로 로그인 없이 전체 흐름을 체험할 수 있습니다.
 - **CSV·TSV·문자(카드 승인 알림) 파서**: 파일 업로드 또는 붙여넣기로 내 소비 내역을 읽습니다. 입력 내용은 요청 안에서만 처리하고 어디에도 저장하지 않습니다.
-- **오류·빈 결과 처리**: 429(남은 초 표시), 503(직전 주 스냅샷 또는 안내), 404 `WEEK_NOT_MEASURED`, 카테고리 미매칭 지출("기타")을 화면에 그대로 알려 줍니다.
-- **경계 케이스 방어**: ① 동률·누락 `rank`는 `rank` 오름차순 → `score` 내림차순 → 브랜드명 사전순으로 결정적 정렬하고, `rank` 누락 행은 뒤로 보내며 `warnings`에 경고를 남깁니다. ② 빈 표면이나 모든 브랜드 `mentions`가 0인 표면은 첫 행을 1위로 쓰지 않고 `brand: null`·`측정된 언급 없음`으로 표시합니다. ③ 브랜드 매칭은 완전 일치 > 정규화 일치 > 별칭(ASCII 경계 검사) 순이며, 복수 브랜드가 같은 우선순위로 충돌하면 추측하지 않고 어느 쪽에도 귀속하지 않습니다. ④ **AI 1위는 `rank == 1` 행만** 인정합니다. 공동 1위가 여럿이면 `top1_names`·`top1_label`에 전부 표시하고 `top1_spend`도 전부 합산하며, `rank 1` 행이 없으면 첫 행을 올리지 않고 `top1: null` + 경고를 남깁니다. ⑤ 상위 3개 지출(`top3_spend`)은 `rank <= 3` 행에 매칭된 **내 브랜드를 브랜드 단위로 중복 없이 한 번씩** 합산합니다(KT와 KT M모바일처럼 같은 내 브랜드에 매칭되는 복수 행·같은 slug 중복 행도 1회). ⑥ 요약 문장·정렬도 퍼센트·`gap_level` 등급은 모두 **분석 대상 카테고리 지출(`weighted_expense`)**을 같은 분모로 씁니다. ⑦ 키워드 경계는 좌측을 ASCII로 시작하는 키워드에만 적용해 `24카페`·`M카페`처럼 한글 키워드에 ASCII 접두가 붙어도 매칭하고, 우측은 모든 키워드에 적용해 `카페24` 오분류를 막습니다. Top-1이 없는 카드의 서비스별 1위 브랜드 칩은 차이(`diff`)가 아닌 중립(`neutral`)으로 표시합니다.
+- **기간 선택**: `전체 기간 / 최근 4주 / 측정 주` 중 고른 기간의 거래만 골라 순위와 비교합니다(기간 라벨·실제 거래 기간 표시).
+- **결과 뒤 이어서 할 일**: 가장 어긋난 카테고리의 순위 페이지로 이동, 카테고리별 순위 페이지 이동, **요약 링크 공유**(`/r/<token>`), 다음 측정 주에 다시 보기 안내.
+- **발견 문장은 '내 소비와의 격차' 중심**: AI 1위 브랜드와 내 최다 지출 브랜드가 같은 카테고리 수, AI 1위 지출 비중이 20% 미만인 카테고리 수, 가장 잘 맞는 카테고리. 표면별 1위는 카드의 보조 정보로만 둡니다.
+- **오류·빈 결과 처리**: 429(남은 초 표시), 503(직전 주 스냅샷 또는 안내), 404 `WEEK_NOT_MEASURED`, 카테고리 미매칭 지출("기타"), 선택한 기간에 거래가 없을 때의 안내(`EMPTY_PERIOD`).
+- **경계 케이스 방어**: ① 동률·누락 `rank`는 `rank` 오름차순 → `score` 내림차순 → 브랜드명 사전순으로 결정적 정렬하고, `rank` 누락 행은 뒤로 보내며 `warnings`에 경고를 남깁니다. ② 빈 표면이나 모든 브랜드 `mentions`가 0인 표면은 첫 행을 1위로 쓰지 않고 `brand: null`·`측정된 언급 없음`으로 표시합니다. ③ 브랜드 매칭은 완전 일치 > 정규화 일치 > 별칭(ASCII 경계 검사) 순이며, 복수 브랜드가 같은 우선순위로 충돌하면 추측하지 않고 어느 쪽에도 귀속하지 않습니다. ④ **AI 1위는 `rank == 1` 행만** 인정합니다. 공동 1위가 여럿이면 `top1_names`·`top1_label`에 전부 표시하고 `top1_spend`도 전부 합산하며, `rank 1` 행이 없으면 첫 행을 올리지 않고 `top1: null` + 경고를 남깁니다. ⑤ 상위 3개 지출(`top3_spend`)은 `rank <= 3` 행에 매칭된 **내 브랜드를 브랜드 단위로 중복 없이 한 번씩** 합산합니다(KT와 KT 모바일처럼 같은 내 브랜드에 매칭되는 복수 행·같은 slug 중복 행도 1회). ⑥ 요약 문장·정렬도 퍼센트·`gap_level` 등급은 모두 **분석 대상 카테고리 지출(`weighted_expense`)**을 같은 분모로 씁니다. ⑦ 키워드 경계는 좌측을 ASCII로 시작하는 키워드에만 적용해 `24카페`·`M카페`처럼 한글 키워드에 ASCII 접두가 붙어도 매칭하고, 우측은 모든 키워드에 적용해 `카페24` 오분류를 막습니다. Top-1이 없는 카드의 서비스별 1위 브랜드 칩은 차이(`diff`)가 아닌 중립(`neutral`)으로 표시합니다.
 - **모바일 반응형**: 360px 폭부터 읽고 누를 수 있게 구성했습니다.
 
 ---
@@ -44,10 +47,16 @@ cp .env.example .env
 # .env 에 GENRANK_API_KEY=... 를 적은 뒤
 python3 snapshot_cli.py --refresh   # 주간 스냅샷 미리 받기(권장)
 python3 app.py
+
+# 3) 운영 서버 (gunicorn, requirements.txt에 포함)
+gunicorn -w 2 -b 0.0.0.0:8000 wsgi:app
+# 플랫폼이 PORT를 주는 경우
+gunicorn -w 2 -b "0.0.0.0:${PORT:-8000}" wsgi:app
 ```
 
 - `GENRANK_API_KEY`가 비어 있으면 자동으로 **샘플 모드**로 동작하며, 화면 상단에 `샘플 모드` 배지와 안내 배너가 표시됩니다.
-- 배포는 `gunicorn -w 2 -b 0.0.0.0:8000 wsgi:app` 처럼 WSGI 서버로 띄우면 됩니다. `cache/` 폴더는 재시작 사이에 유지되도록 볼륨/디스크에 두세요.
+- **배포에서는 `GENRANK_REQUIRE_LIVE=1`을 권장합니다.** 키가 없거나 `GENRANK_FORCE_SAMPLE=1`이면 조용히 샘플로 뜨지 않고 기동을 중단하며, 실 API 스냅샷이 준비되지 않으면 `/api/health`가 `503`과 `LIVE_REQUIRED` 오류를 돌려줍니다.
+- `cache/` 폴더는 재시작 사이에 유지되도록 볼륨/디스크에 두세요.
 
 ### 환경변수
 
@@ -61,8 +70,10 @@ python3 app.py
 | `GENRANK_CACHE_DIR` | `./cache` | ETag 응답·주간 스냅샷 저장 폴더 |
 | `GENRANK_TIMEOUT` | `15` | GenRank 요청 타임아웃(초) |
 | `GENRANK_FORCE_SAMPLE` | (없음) | `1`이면 키가 있어도 샘플 모드 |
+| `GENRANK_REQUIRE_LIVE` | (없음) | `1`이면 실 API 모드가 아니거나 스냅샷이 준비되지 않을 때 명시적 오류(기동 중단·health 503) |
+| `GENRANK_PUBLIC_BASE_URL` | (없음) | canonical·og:image·sitemap에 쓸 공개 기본 주소(예: `https://example.example.com`). 없으면 요청의 `Host` 기준 |
 | `GENRANK_SAMPLE_WEEK_START` | 가장 최근 일요일 | 샘플 모드 측정 주 고정(테스트·시연용) |
-| `PORT` | `5000` | `python3 app.py` 로컬 포트 |
+| `PORT` | `5000` | `python3 app.py`·컨테이너 로컬 포트 |
 
 ---
 
@@ -72,8 +83,12 @@ python3 app.py
 - **주간 스냅샷 캐시**: 사용자 요청마다 GenRank를 부르지 않고, 측정 주(`week_start`)마다 필요한 카테고리의 응답을 한 번만 모아 `cache/snapshot:ko:<week>.json`에 저장합니다. 이미 받은 카테고리는 다시 호출하지 않습니다(증분 갱신).
 - **ETag 재검증**: 클라이언트는 저장한 ETag를 `If-None-Match`로 보내 304를 받으면 저장된 본문을 재사용합니다.
 - **호출 수**: `/runs` 1 + `/models` 1 + 카테고리당 [rankings·matrix·history·citations 4] = 기본 6개 카테고리 기준 **주 1회 약 26회**. 사이트 발급 키 한도(분당 10·하루 100·월 1,000) 안에 들어옵니다. (`mapper.py` 규칙에 실측 key가 없는 카테고리만 `/categories?q=` 검색 1회를 더합니다.)
+- **콜드 스타트 429 방지(프리웜)**: 첫 요청이 26회를 한꺼번에 호출하면 분당 10회 한도에서 429가 납니다. 배포·재시작 직후 한 번 미리 받아 두세요.
+  - 로컬 캐시: `python3 snapshot_cli.py --refresh` 또는 `bash scripts/prewarm.sh`
+  - 배포본: `bash scripts/prewarm.sh https://배포주소` (내부에서 `GET /api/snapshot?refresh=1` → `scripts/verify_live.py` 확인)
+  - `cache/`를 영속 볼륨에 두면 주 1회만 갱신하면 됩니다. 새 측정 주는 일요일 00:00 KST에 시작하고, 일요일은 기본 한도이므로 **월요일 오전** 재수집을 권장합니다.
 - **`/questions/results`는 쓰지 않습니다** — 반환 질문 수만큼 일·월 한도를 차감하기 때문입니다.
-- **재배포 금지 준수**: 전체 지수 덤프를 저장·제공하지 않고, 이 서비스가 비교에 쓴 카테고리 범위의 응답만 캐시하며 모든 화면에 `출처: GenRank.com`과 측정 주를 표시합니다.
+- **재배포 금지 준수**: 전체 지수 덤프를 저장·제공하지 않고, 이 서비스가 비교에 쓴 6개 카테고리 범위의 응답만 캐시하며 모든 화면에 `출처: GenRank.com`과 측정 주를 표시합니다. 브랜드 페이지도 **6개 카테고리 상위 10개 행 + 내 소비 매칭 브랜드**만 만듭니다.
 - **특정 주 고정**: `/categories/{key}/rankings?week=<week_start>`로 요청해 같은 주의 숫자만 보여 줍니다. 해당 주가 아직 측정되지 않았으면(`404 WEEK_NOT_MEASURED`) 최신 유지 회차로 한 번 더 시도하고 그 주를 화면에 표시합니다.
 - **실 API 카테고리 key**: 언어 인덱스마다 카테고리 key가 다를 수 있어 `mapper.py` 규칙의 `key`(2026-12-21 `language=ko` 실측)를 쓰고, 규칙에 key가 없는 카테고리만 `/categories?q={검색어}`로 찾습니다. `GENRANK_CATEGORY_KEYS`로 덮어쓸 수 있습니다.
 
@@ -105,27 +120,65 @@ GET /categories/{key}/citations?language=ko&limit=10&urls=2
 
 ---
 
-## 4. 이 앱의 API
+## 4. 이 앱의 화면·API
 
 | 메서드·경로 | 설명 |
 |---|---|
-| `GET /` | 메인 화면 |
-| `GET /api/health` | 모드(`sample`/`live`), 키 유무, 측정 주, 스냅샷 준비 여부 |
+| `GET /` | 메인 화면. 첫 HTML에 **이번 주 GenRank AI 1위 SSR 블록**(6개 카테고리) 포함 |
+| `GET /c/<id>` | 카테고리 주간 순위 서버 렌더 페이지(상위 10개·표면별 1위 언급 수 기준·인용 출처·GenRank 링크) |
+| `GET /b/<slug>` | 브랜드 페이지 — **6개 카테고리 상위 10개 행 + 내 소비 매칭 브랜드만**. 없으면 404 |
+| `GET /r/<token>` | 공유 요약 페이지 — **집계 수치만 URL 토큰**에 담아 재현(서버 저장 0) |
+| `GET /robots.txt` | `Allow: /` + `Sitemap:` (noindex·차단 없음) |
+| `GET /sitemap.xml` | `/` · `/c/<id>` · 허용 범위 `/b/<slug>` 목록 |
+| `GET /static/og-image.png` | 1200×630 공유 그림(타이포·단색 기반 정적 PNG) |
+| `GET /api/health` | 모드(`sample`/`live`), 키 유무, `require_live`, `sample_reason`, `degraded`, `live_ok`, 측정 주, 스냅샷 준비 여부 |
 | `GET /api/demo` | 합성 데모 120건 + 메타 |
 | `GET /api/sample-csv` | CSV 예시 파일 다운로드 |
 | `POST /api/parse` | CSV·TSV·문자 파싱 (`multipart file` 또는 `{"text": "..."}`) |
-| `POST /api/report` | `{"transactions": [...], "source": "demo"}` → 격차 리포트 JSON |
+| `POST /api/report` | `{"transactions": [...], "source": "demo", "period": "all\|week\|4w"}` → 격차 리포트 JSON(요약·`discovery`·`share`) |
 | `GET /api/snapshot?refresh=1` | 주간 스냅샷 상태(필요 시 갱신) |
 
 리포트는 모든 카테고리 카드에 `attribution`(`출처: GenRank.com`), `week_start`, `fixed_notice`(`AI 추천 언급 순위이며 품질·판매 순위 아님`)를 포함합니다.
 
+### 공개 페이지·SEO
+
+- 모든 페이지에 페이지별 `<title>`·`meta description`·`canonical`·`og:title/description/image/url`·`twitter:card`가 있습니다.
+- `noindex`·`X-Robots-Tag` 없이 검색엔진 색인이 가능하고, 첫 HTML에 SSR 내용(홈은 이번 주 AI 1위, `/c`·`/b`·`/r`은 본문 전체)이 들어 있습니다.
+- 데이터를 보여 주는 곳마다 **GenRank.com 원문 페이지 링크**가 있습니다: 카테고리 `/ko-kr/c/{key}`, 브랜드 `/ko-kr/e/{slug}` (스냅샷의 `key`·`slug` 사용), 홈은 `출처: GenRank.com`.
+- `GENRANK_PUBLIC_BASE_URL`을 배포 도메인으로 설정하면 canonical·sitemap·og:url이 그 주소로 나옵니다.
+
+### 개인정보·경계
+
+- **공유 요약(`/r/<token>`)**: 카테고리별 집계 수치(지출 합계·AI 1위 지출·비중 등)만 토큰에 담습니다. 가맹점명·거래일시·카드 정보 등 입력 원문은 서버에 저장하지 않으며 토큰에도 넣지 않습니다. 공유 페이지 조회는 스냅샷 API도 호출하지 않고 파일도 쓰지 않습니다.
+- **브랜드 페이지(`/b/<slug>`)**: 6개 카테고리 상위 10개 행과 `mapper.py`가 내 소비 매칭에 쓰는 브랜드만 만듭니다. matrix 11위 이하 행·이력의 다른 브랜드는 페이지를 만들지 않습니다(지수 전체 재배포 금지).
+
 ---
 
-## 5. 폴더 구조
+## 5. 배포
+
+- `requirements.txt`에 `gunicorn`이 포함되어 있습니다. `wsgi.py`가 WSGI 진입점입니다.
+- 로컬·일반 서버: `gunicorn -w 2 -b 0.0.0.0:8000 wsgi:app`
+- 플랫폼 `PORT` 사용: `gunicorn -w 2 -b "0.0.0.0:${PORT:-8000}" wsgi:app` (Procfile: `web: gunicorn -w 2 -b 0.0.0.0:$PORT wsgi:app`)
+- 컨테이너: `Dockerfile`(python:3.12-slim, `${PORT:-8000}`, `.dockerignore`로 `.env`·`cache/` 제외)
+- 배포 환경변수 예:
+  - `GENRANK_API_KEY`(플랫폼 비밀값으로 주입, 저장소 커밋 금지)
+  - `GENRANK_REQUIRE_LIVE=1`
+  - `GENRANK_PUBLIC_BASE_URL=https://배포주소`
+  - `GENRANK_CACHE_DIR=/data/cache`(영속 볼륨을 붙일 수 있으면; 없으면 재시작 뒤 프리웜)
+- **배포 직후 점검**:
+  1. `bash scripts/prewarm.sh https://배포주소` 또는 `curl "https://배포주소/api/snapshot?refresh=1"`
+  2. `python3 scripts/verify_live.py https://배포주소` → `PASS`(`mode: live`, `sample: false`, `has_api_key: true`, `snapshot_ready: true`, `week_start`, 6개 카테고리)
+  3. `GET /api/health`의 `live_ok: true`, `GET /`·`/c/coffee`·`/b/<slug>`·`/r/<token>` 200, `robots.txt`·`sitemap.xml` 200 확인
+  4. 새 측정 주가 시작되면(일요일 00:00 KST) 월요일 오전에 `GET /api/snapshot?refresh=1`로 갱신
+
+---
+
+## 6. 폴더 구조
 
 ```
 genrank-2027/
-├── app.py                  # Flask 앱·라우트·오류 처리
+├── app.py                  # Flask 앱·라우트·오류 처리·공개 페이지
+├── public_pages.py         # 공개 SSR 색인(카테고리·브랜드 경계)·공유 요약 토큰·사이트맵
 ├── genrank_client.py       # GenRank API v2 서버 클라이언트 (Bearer, ETag, 429/503)
 ├── snapshot_service.py     # 측정 주 확인·카테고리 key 확정·주간 스냅샷(증분 캐시)
 ├── cache_store.py          # JSON 파일 캐시 + 한도 상태(비밀값 없음)
@@ -137,21 +190,34 @@ genrank-2027/
 ├── wsgi.py                 # WSGI 진입점
 ├── data/demo_transactions.json   # 합성 데모 120건
 ├── scripts/gen_demo_transactions.py
-├── templates/index.html
-├── static/styles.css, static/app.js
-├── tests/                  # pytest 63개
+├── scripts/make_og_image.py      # static/og-image.png 생성
+├── scripts/prewarm.sh            # 프리웜(로컬·배포)
+├── scripts/verify_live.py        # 배포 /api/health 라이브 점검
+├── templates/
+│   ├── index.html          # 메인(SSR 블록 포함)
+│   ├── public_base.html    # 공개 페이지 공통 레이아웃
+│   ├── category.html       # /c/<id>
+│   ├── brand.html          # /b/<slug>
+│   ├── shared.html         # /r/<token>
+│   ├── not_found.html, public_error.html
+├── static/styles.css, static/app.js, static/og-image.png
+├── tests/                  # pytest 79개
+├── Dockerfile, Procfile, .dockerignore
 ├── requirements.txt, .env.example, .gitignore
+├── LICENSE (MIT)
 └── README.md
 ```
 
+관련 초안(저장소 밖 `work/genrank/`): `GenRank-시연영상-대본-초안-20261224.md`, `GenRank-소개글-초안-20261224.md`.
+
 ---
 
-## 6. 테스트
+## 7. 테스트
 
 ```bash
 cd work/genrank-2027
 python3 -m pytest -q
-# 63 passed
+# 79 passed
 ```
 
 - `test_parser.py`: 헤더 있는 CSV/TSV, 금액·날짜 형식, 카드 승인 문자, 취소·입금 제외, 중복 제거
@@ -161,10 +227,11 @@ python3 -m pytest -q
 - `test_api.py`: 화면 필수 문구, `/api/*` 전 경로, 실 API 모드 오류 시 키 비노출
 - `test_guards.py`: 키·연락처 패턴 0건, 데모 120건, 필수 고지·출처 문구, Top-1 부재 시 서비스 리더 칩 `neutral` 처리
 - `test_edge_cases.py`: 동률·누락 `rank` 결정적 정렬/경고, 빈 표면·전부 0 `mentions`, 빈 순위 응답, slug/별칭 우선순위·경계·충돌 방어, 공동 1위·`rank 1` 누락, 상위 3개 중복 합산 방지, 분모 일치, 한글 키워드 ASCII 접두(`24카페`·`M카페`)·`카페24` 차단 경계
+- `test_public_pages.py`: 첫 HTML SSR·SEO 메타·canonical·og:image, `/c/<id>`·`/b/<slug>` 200/404, 브랜드 색인 경계(상위 10행 + 매칭 브랜드만, matrix·이력 전용 브랜드 제외), slug 별칭·중복 카테고리 병합, `robots.txt`·`sitemap.xml`·og 이미지 크기, 그라데이션·금기어 제거와 링크 템플릿, 공유 토큰에 입력 원문 0·조회 시 파일 쓰기 0, 기간 필터·라벨, `GENRANK_REQUIRE_LIVE` 가드, gunicorn·Dockerfile·LICENSE·README 점검
 
 ---
 
-## 7. 샘플 모드와 실 API 모드
+## 8. 샘플 모드와 실 API 모드
 
 | | 샘플 모드 (`GENRANK_API_KEY` 없음) | 실 API 모드 |
 |---|---|---|
@@ -173,35 +240,52 @@ python3 -m pytest -q
 | 측정 주 | 가장 최근 일요일(또는 `GENRANK_SAMPLE_WEEK_START`) | `/runs`의 완료된 최신 주 |
 | 용도 | 로그인 없이 기능·오류 처리 시연 | 배포·제출용 |
 
-샘플 모드의 브랜드 수치·인용 도메인(`*.example.com`)은 모두 합성이며 실제 측정값이 아닙니다. 실 API 키를 넣으면 같은 화면이 실제 주간 순위로 채워집니다.
+샘플 모드의 브랜드 수치·인용 도메인(`*.example.com`)은 모두 합성이며 실제 측정값이 아닙니다. 실 API 키를 넣으면 같은 화면이 실제 주간 순위로 채워집니다. `GENRANK_REQUIRE_LIVE=1`은 샘플 모드로 시작하는 것 자체를 막습니다.
 
 ---
 
-## 8. 개인정보·보안
+## 9. 개인정보·보안
 
-- API 키·개인정보 하드코딩 0건. 키는 환경변수로만 읽고 `.env`는 `.gitignore`에 있습니다.
-- 소비 내역은 요청 안에서만 파싱·계산하며 서버에 저장하지 않습니다. (브라우저에도 저장하지 않음)
+- API 키·개인정보 하드코딩 0건. 키는 환경변수로만 읽고 `.env`는 `.gitignore`·`.dockerignore`에 있습니다.
+- 소비 내역은 요청 안에서만 파싱·계산하며 서버에 저장하지 않습니다. 공유 링크에도 집계 요약 수치만 담고 입력 원문은 담지 않습니다.
 - 데모 120건은 `scripts/gen_demo_transactions.py`(seed 고정)로 만든 가상 내역이며 실제 카드·계좌 내역과 무관합니다.
 - 외부 CDN·추적 스크립트를 쓰지 않습니다. 화면은 정적 HTML/CSS/JS만 로드합니다.
 - 응답 헤더에 `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `/api/*`는 `Cache-Control: no-store`를 붙입니다.
+- 공개 문서·커밋 메시지의 대외명은 필명 `서안`만 쓰고, 실명·연락처·부대·직장·거주지·실제 카드 내역을 넣지 않습니다.
 
 ---
 
-## 9. AI 도구 사용 내역
+## 10. AI 도구 사용 내역
 
 - 설계·요구사항: 응모자(필명 서안).
 - 코드 초안 작성·테스트 보강·문서 정리: AI 코딩 어시스턴트의 도움을 받았습니다.
+- 공유 그림(`static/og-image.png`)은 `scripts/make_og_image.py`가 한글 글꼴(Noto Sans CJK KR)과 단색 면으로 직접 그렸습니다.
+- 오픈소스 라이브러리: Flask(BSD-3-Clause), requests(Apache-2.0), gunicorn(MIT), pytest(MIT). 이 프로젝트 자체 라이선스는 `LICENSE`(MIT)입니다.
 - 샘플 데이터·문구는 모두 이 프로젝트를 위해 새로 작성한 합성 자료이며, 외부 코드·저작물을 복사하지 않았습니다.
 
 ---
 
-## 10. 제출 전 확인 목록 (12-21 이후)
+## 11. 제출 전 확인 목록
 
 - [x] 주간 스냅샷 6종 실 API 수집 완료 (2026-12-21, 측정 주 2026-12-20, `sample: false`)
 - [x] 실 API 응답의 카테고리 6종 key를 `mapper.py` `key`에 고정 (편의점→`fashion` 대체 포함)
 - [x] 공개 저장소 `main`에 소스 반영 완료 (원격 저장소: `spend-gap-report`)
-- [ ] 공개 배포 주소에서 로그인 없이 데모 120건 → 리포트까지 동작 확인
-- [ ] 화면 숫자·순위가 같은 주 API 응답과 일치하는지 대조
+- [x] `/c/<id>`·`/b/<slug>` SSR, 첫 HTML SSR 블록, `robots.txt`·`sitemap.xml`·canonical·`og:image`
+- [x] 그라데이션 제거·세로 리포트·금기 문구 교체, 결과 뒤 이어서 할 일
+- [x] `GENRANK_REQUIRE_LIVE` 가드, gunicorn·Dockerfile·Procfile, 프리웜·라이브 점검 스크립트
+- [x] `pytest -q` 전체 통과(79 passed)
+- [ ] 공개 배포 주소에서 로그인 없이 데모 120건 → 리포트까지 동작 확인(오너 승인·배포 후)
+- [ ] 배포 후 `/api/health` `mode: live`·`snapshot_ready: true`·6개 카테고리·`week_start` 실측
+- [ ] 화면 숫자·순위가 같은 주 API 응답과 일치하는지 배포본에서 대조
 - [ ] 모든 카드에 측정 주·`출처: GenRank.com` 표시 확인
 - [ ] 모바일 360px 가독성·버튼 동작 확인
 - [ ] `.env`·`cache/`가 커밋에 없는지 확인
+- [ ] 시연 영상 촬영·공개 업로드(초안: `work/genrank/GenRank-시연영상-대본-초안-20261224.md`)
+- [ ] 소개 글 게시(초안: `work/genrank/GenRank-소개글-초안-20261224.md`)
+- [ ] 참가 등록(공개 이름 `서안`)·최종 제출
+
+---
+
+## 12. 라이선스
+
+MIT — `LICENSE` 참고. Copyright (c) 2026 서안.
