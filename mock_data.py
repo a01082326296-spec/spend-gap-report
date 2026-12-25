@@ -35,6 +35,8 @@ MODEL_NAME_BY_ID = {m["model_id"]: m["name"] for m in MOCK_MODELS}
 MODEL_ID_BY_NAME = {m["name"]: m["model_id"] for m in MOCK_MODELS}
 
 # 카테고리별 샘플 카탈로그. brands 순서 = 샘플 순위(1위부터).
+# slug는 실제 GenRank.com(ko-kr) 엔티티 slug다(2026-12-25 실측/확인). 샘플 순위·점수는 합성이지만
+# 링크(/ko-kr/e/<slug>)는 실제 브랜드 페이지로 가도록 영문 임의 slug를 쓰지 않는다.
 CATALOG = {
     "coffee": {
         "key": "products-food-coffee",
@@ -43,12 +45,12 @@ CATALOG = {
         "parent_key": "products-food",
         "search": "커피",
         "brands": [
-            {"slug": "starbucks", "name": "스타벅스", "rank": 1, "previous_rank": 1},
-            {"slug": "mega-coffee", "name": "메가커피", "rank": 2, "previous_rank": 3},
-            {"slug": "compose-coffee", "name": "컴포즈커피", "rank": 3, "previous_rank": 2},
-            {"slug": "twosome-place", "name": "투썸플레이스", "rank": 4, "previous_rank": 4},
-            {"slug": "ediya-coffee", "name": "이디야커피", "rank": 5, "previous_rank": 5},
-            {"slug": "coffee-bean", "name": "커피빈", "rank": 6, "previous_rank": 6},
+            {"slug": "스타벅스", "name": "스타벅스", "rank": 1, "previous_rank": 1},
+            {"slug": "메가커피", "name": "메가커피", "rank": 2, "previous_rank": 3},
+            {"slug": "컴포즈커피", "name": "컴포즈커피", "rank": 3, "previous_rank": 2},
+            {"slug": "투썸", "name": "투썸플레이스", "rank": 4, "previous_rank": 4},
+            {"slug": "이디야", "name": "이디야커피", "rank": 5, "previous_rank": 5},
+            {"slug": "커피빈-카페-체인", "name": "커피빈", "rank": 6, "previous_rank": 6},
         ],
         "surface_leaders": {
             "ChatGPT": "스타벅스",
@@ -71,12 +73,12 @@ CATALOG = {
         "parent_key": "services",
         "search": "배달",
         "brands": [
-            {"slug": "baemin", "name": "배달의민족", "rank": 1, "previous_rank": 1},
-            {"slug": "coupang-eats", "name": "쿠팡이츠", "rank": 2, "previous_rank": 2},
-            {"slug": "yogiyo", "name": "요기요", "rank": 3, "previous_rank": 3},
-            {"slug": "ttaenggyeoyo", "name": "땡겨요", "rank": 4, "previous_rank": 5},
-            {"slug": "wemake-price", "name": "위메프오", "rank": 5, "previous_rank": 4},
-            {"slug": "baedal-teukgeup", "name": "배달특급", "rank": 6, "previous_rank": 6},
+            {"slug": "배달의민족", "name": "배달의민족", "rank": 1, "previous_rank": 1},
+            {"slug": "쿠팡이츠", "name": "쿠팡이츠", "rank": 2, "previous_rank": 2},
+            {"slug": "요기요", "name": "요기요", "rank": 3, "previous_rank": 3},
+            {"slug": "땡겨요", "name": "땡겨요", "rank": 4, "previous_rank": 5},
+            {"slug": "위메프오", "name": "위메프오", "rank": 5, "previous_rank": 4},
+            {"slug": "배달특급", "name": "배달특급", "rank": 6, "previous_rank": 6},
         ],
         "surface_leaders": {
             "ChatGPT": "배달의민족",
@@ -99,12 +101,12 @@ CATALOG = {
         "parent_key": "software",
         "search": "이커머스",
         "brands": [
-            {"slug": "coupang", "name": "쿠팡", "rank": 1, "previous_rank": 2},
-            {"slug": "naver-shopping", "name": "네이버쇼핑", "rank": 2, "previous_rank": 1},
-            {"slug": "musinsa", "name": "무신사", "rank": 3, "previous_rank": 3},
-            {"slug": "11st", "name": "11번가", "rank": 4, "previous_rank": 4},
-            {"slug": "gmarket", "name": "G마켓", "rank": 5, "previous_rank": 5},
-            {"slug": "smartstore", "name": "스마트스토어", "rank": 6, "previous_rank": 6},
+            {"slug": "쿠팡", "name": "쿠팡", "rank": 1, "previous_rank": 2},
+            {"slug": "네이버-쇼핑", "name": "네이버쇼핑", "rank": 2, "previous_rank": 1},
+            {"slug": "무신사", "name": "무신사", "rank": 3, "previous_rank": 3},
+            {"slug": "11번가", "name": "11번가", "rank": 4, "previous_rank": 4},
+            {"slug": "g마켓", "name": "G마켓", "rank": 5, "previous_rank": 5},
+            {"slug": "스마트스토어", "name": "스마트스토어", "rank": 6, "previous_rank": 6},
         ],
         "surface_leaders": {
             "ChatGPT": "쿠팡",
@@ -127,16 +129,16 @@ CATALOG = {
         "parent_key": "products",
         "search": "패션 및 의류",
         "brands": [
-            {"slug": "uniqlo", "name": "유니클로", "rank": 1, "previous_rank": 1},
-            {"slug": "musinsa-standard", "name": "무신사 스탠다드", "rank": 2, "previous_rank": 2},
-            {"slug": "cartier", "name": "Cartier", "rank": 3, "previous_rank": 3},
+            {"slug": "유니클로", "name": "유니클로", "rank": 1, "previous_rank": 1},
+            {"slug": "무신사-스탠다드", "name": "무신사 스탠다드", "rank": 2, "previous_rank": 2},
+            {"slug": "cartier-2", "name": "Cartier", "rank": 3, "previous_rank": 3},
             {"slug": "spao", "name": "SPAO", "rank": 4, "previous_rank": 4},
-            {"slug": "the-north-face", "name": "노스페이스", "rank": 5, "previous_rank": 5},
-            {"slug": "andar", "name": "안다르", "rank": 6, "previous_rank": 6},
-            {"slug": "nike", "name": "나이키", "rank": 7, "previous_rank": 7},
-            {"slug": "xexymix", "name": "젝시믹스", "rank": 8, "previous_rank": 9},
-            {"slug": "levis", "name": "리바이스", "rank": 9, "previous_rank": 13},
-            {"slug": "topten", "name": "탑텐", "rank": 10, "previous_rank": 8},
+            {"slug": "노스페이스", "name": "노스페이스", "rank": 5, "previous_rank": 5},
+            {"slug": "안다르", "name": "안다르", "rank": 6, "previous_rank": 6},
+            {"slug": "나이키", "name": "나이키", "rank": 7, "previous_rank": 7},
+            {"slug": "젝시믹스", "name": "젝시믹스", "rank": 8, "previous_rank": 9},
+            {"slug": "리바이스", "name": "리바이스", "rank": 9, "previous_rank": 13},
+            {"slug": "탑텐", "name": "탑텐", "rank": 10, "previous_rank": 8},
         ],
         "surface_leaders": {
             "ChatGPT": "유니클로",
@@ -159,12 +161,12 @@ CATALOG = {
         "parent_key": "software-entertainment",
         "search": "영상 스트리밍 앱",
         "brands": [
-            {"slug": "netflix", "name": "넷플릭스", "rank": 1, "previous_rank": 1},
+            {"slug": "넷플릭스", "name": "넷플릭스", "rank": 1, "previous_rank": 1},
             {"slug": "tving", "name": "TVING", "rank": 2, "previous_rank": 2},
-            {"slug": "coupang-play", "name": "쿠팡플레이", "rank": 3, "previous_rank": 3},
-            {"slug": "disney-plus", "name": "디즈니+", "rank": 4, "previous_rank": 4},
+            {"slug": "쿠팡플레이", "name": "쿠팡플레이", "rank": 3, "previous_rank": 3},
+            {"slug": "디즈니", "name": "디즈니+", "rank": 4, "previous_rank": 4},
             {"slug": "wavve", "name": "Wavve", "rank": 5, "previous_rank": 5},
-            {"slug": "watcha", "name": "왓챠", "rank": 6, "previous_rank": 7},
+            {"slug": "왓챠", "name": "왓챠", "rank": 6, "previous_rank": 7},
         ],
         "surface_leaders": {
             "ChatGPT": "넷플릭스",
@@ -187,10 +189,10 @@ CATALOG = {
         "parent_key": "services",
         "search": "통신",
         "brands": [
-            {"slug": "skt", "name": "SKT", "rank": 1, "previous_rank": 1},
+            {"slug": "sk텔레콤", "name": "SKT", "rank": 1, "previous_rank": 1},
             {"slug": "kt", "name": "KT", "rank": 2, "previous_rank": 2},
-            {"slug": "lgu-plus", "name": "LG U+", "rank": 3, "previous_rank": 3},
-            {"slug": "mvno", "name": "알뜰폰", "rank": 4, "previous_rank": 4},
+            {"slug": "lg-u", "name": "LG U+", "rank": 3, "previous_rank": 3},
+            {"slug": "알뜰폰", "name": "알뜰폰", "rank": 4, "previous_rank": 4},
         ],
         "surface_leaders": {
             "ChatGPT": "SKT",

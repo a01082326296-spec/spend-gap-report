@@ -21,7 +21,7 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 112px; }
 
 body {
   margin: 0;
@@ -169,6 +169,7 @@ textarea {
 .banner.sample { border-color: #dec98f; background: #fbf1d8; }
 .banner.warn { border-color: #ecc9a2; background: #fdf0e2; color: #7a3b00; }
 .banner.stale { border-color: #d3c4e2; background: #f3eef8; color: #4e2c70; }
+.banner.info { border-color: #c5d3e4; background: #eef4fa; color: #274058; }
 
 .loading {
   display: flex; align-items: center; gap: 10px; padding: 14px 4px;

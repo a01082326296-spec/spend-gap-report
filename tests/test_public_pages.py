@@ -4,6 +4,7 @@ import copy
 import json
 import tempfile
 from pathlib import Path
+from urllib.parse import quote
 
 import pytest
 
@@ -53,22 +54,24 @@ def test_category_page_ssr_and_links(client):
     assert 'rel="canonical" href="http://localhost/c/coffee"' in html
     assert 'property="og:image"' in html and "/static/og-image.png" in html
     assert "https://www.genrank.com/ko-kr/c/products-food-coffee" in html
-    assert "https://www.genrank.com/ko-kr/e/starbucks" in html
-    assert 'href="/b/starbucks"' in html
+    assert "https://www.genrank.com/ko-kr/e/" + quote("스타벅스", safe="-._~") in html
+    assert 'href="/b/' + quote("스타벅스", safe="-._~") + '"' in html
     assert "언급 수 기준" in html
     assert client.get("/c/nope").status_code == 404
 
 
 def test_brand_page_within_boundary(client):
+    # mapper의 내 소비 매칭 slug(starbucks)는 스냅샷의 실제 GenRank slug(스타벅스)로 이어지는 별칭이다.
     resp = client.get("/b/starbucks")
     assert resp.status_code == 200
     html = resp.get_data(as_text=True)
     assert "스타벅스" in html
-    assert "https://www.genrank.com/ko-kr/e/starbucks" in html
+    assert "https://www.genrank.com/ko-kr/e/" + quote("스타벅스", safe="-._~") in html
     assert 'href="/c/coffee"' in html
-    assert 'rel="canonical" href="http://localhost/b/starbucks"' in html
+    assert 'rel="canonical" href="http://localhost/b/' + quote("스타벅스", safe="-._~") + '"' in html
     assert "og:image" in html
     assert "출처: GenRank.com" in html
+    assert client.get("/b/" + quote("스타벅스", safe="-._~")).status_code == 200
     assert client.get("/b/definitely-not-a-brand").status_code == 404
 
 
@@ -149,7 +152,7 @@ def test_robots_and_sitemap(client):
     xml = site.get_data(as_text=True)
     assert "<loc>http://localhost/</loc>" in xml
     assert "<loc>http://localhost/c/coffee</loc>" in xml
-    assert "<loc>http://localhost/b/starbucks</loc>" in xml
+    assert "<loc>http://localhost/b/" + quote("스타벅스", safe="-._~") + "</loc>" in xml
     assert "/api/" not in xml
     assert xml.count("<url>") == len(public_pages.sitemap_paths(
         SnapshotService(MockGenRankClient(week_start="2026-12-20"),

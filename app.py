@@ -24,7 +24,7 @@ import time
 from datetime import date, timedelta
 from pathlib import Path
 
-from flask import Flask, Response, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request, send_from_directory
 
 import parser as spend_parser
 import public_pages
@@ -105,6 +105,11 @@ def _filter_period(transactions: list[dict], week_start: str | None, period: str
         if len(d) == 10 and start_s <= d <= end_s:
             out.append(t)
     return out
+
+
+def _period_counts(transactions: list[dict], week_start: str | None) -> dict:
+    """기간 선택지별 거래 건수 — UI가 거래 없는 기간을 비활성화/안내하는 데 쓴다."""
+    return {key: len(_filter_period(transactions, week_start, key)) for key in PERIOD_KEYS}
 
 
 def _won_filter(value) -> str:
@@ -308,6 +313,11 @@ def create_app(settings: dict | None = None) -> Flask:
         )
 
     # ---------- 검색 노출 ----------
+    @app.get("/og-image.png")
+    def og_image_alias():
+        """OG 이미지 별칭 경로 — 메타의 /static/og-image.png와 같은 파일을 200으로 돌려준다."""
+        return send_from_directory(app.static_folder, "og-image.png", mimetype="image/png")
+
     @app.get("/robots.txt")
     def robots_txt():
         body = "User-agent: *\nAllow: /\n\nSitemap: %s\n" % _public_url("/sitemap.xml")
@@ -437,10 +447,15 @@ def create_app(settings: dict | None = None) -> Flask:
                              retry_after=exc.retry_after, details=exc.errors)
         week_start = snap.get("week_start")
         label = _period_label(week_start, period)
+        rng = _period_range(week_start, period)
+        period_range = ({"from": rng[0].isoformat(), "to": rng[1].isoformat()} if rng else None)
+        counts = _period_counts(clean, week_start)
         filtered = _filter_period(clean, week_start, period)
         if not filtered:
             return api_error(400, "EMPTY_PERIOD",
-                             "선택한 기간(%s)에 거래가 없습니다. 다른 기간을 선택해 주세요." % label)
+                             "선택한 기간(%s)에 거래가 없습니다. 다른 기간을 선택해 주세요." % label,
+                             period=period, period_label=label, period_range=period_range,
+                             suggested_period="all", period_counts=counts)
         try:
             report = build_report(filtered, snap)
         except ValidationError as exc:
@@ -448,9 +463,8 @@ def create_app(settings: dict | None = None) -> Flask:
         report["source"] = str(body.get("source") or "unknown")[:20]
         report["period_key"] = period
         report["period_label"] = label
-        rng = _period_range(week_start, period)
-        report["period_range"] = ({"from": rng[0].isoformat(), "to": rng[1].isoformat()}
-                                  if rng else None)
+        report["period_range"] = period_range
+        report["period_counts"] = counts
         report["share"] = public_pages.share_info(report)
         return jsonify(report)
 

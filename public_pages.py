@@ -314,7 +314,8 @@ def build_brand_index(snapshot: dict | None, language: str = "ko") -> dict:
                     "previous_rank": None,
                     "delta": None,
                     "week_start": view["week_start"],
-                    "genrank_url": None,
+                    "genrank_url": (genrank_brand_url(brand.get("genrank_slug"), language)
+                                    if brand.get("genrank_slug") else None),
                     "history": [],
                     "in_top10": False,
                 }],

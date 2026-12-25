@@ -362,8 +362,10 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         my_brands.append({
             "name": brand_display(grp),
             "slug": brand["slug"] if brand else None,
-            # GenRank 순위·브랜드 페이지 링크에는 스냅샷 행의 slug를 우선 쓴다.
-            "ranking_slug": matched_row.get("slug") if matched_row else None,
+            # GenRank 순위·브랜드 페이지 링크에는 스냅샷 행의 slug를 우선 쓰고,
+            # 상위 10행 밖 브랜드는 mapper의 실제 GenRank(ko-kr) 엔티티 slug를 쓴다.
+            "ranking_slug": (matched_row.get("slug") if matched_row
+                             else ((brand or {}).get("genrank_slug") or None)),
             "amount": grp["amount"],
             "count": grp["count"],
             "share_pct": _pct(grp["amount"], cat_total),

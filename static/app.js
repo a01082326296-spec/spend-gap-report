@@ -8,6 +8,10 @@
     report: null,
     period: 'all',
     busy: false,
+    weekStart: '',
+    periodNoteBase: '',
+    periodUnavailable: [],
+    fallbackNotice: '',
   };
 
   const GENRANK = 'https://www.genrank.com';
@@ -18,6 +22,95 @@
   const pct = (n) => Math.round(Number(n) || 0) + '%';
   const genrankCategoryUrl = (key) => GENRANK + '/' + GENRANK_LANG + '/c/' + encodeURIComponent(key || '');
   const genrankBrandUrl = (slug) => GENRANK + '/' + GENRANK_LANG + '/e/' + encodeURIComponent(slug || '');
+
+  // ---------- 기간 선택지(측정 주·최근 4주·전체 기간) ----------
+  const PERIOD_LABELS = { all: '전체 기간', '4w': '최근 4주', week: '측정 주' };
+
+  function parseYmd(value) {
+    const s = String(value || '').slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return null;
+    const parts = s.split('-').map(Number);
+    return new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+  }
+
+  function ymdUtc(d) {
+    return d.toISOString().slice(0, 10);
+  }
+
+  // 서버(app.py)의 _period_range와 같은 규칙: week=측정 주 7일, 4w=측정 주 4주.
+  function periodRange(period, weekStart) {
+    const w = parseYmd(weekStart);
+    if (!w) return null;
+    if (period === 'week') {
+      return { from: ymdUtc(w), to: ymdUtc(new Date(w.getTime() + 6 * 86400000)) };
+    }
+    if (period === '4w') {
+      return { from: ymdUtc(new Date(w.getTime() - 21 * 86400000)), to: ymdUtc(new Date(w.getTime() + 6 * 86400000)) };
+    }
+    return null;
+  }
+
+  function periodCountsFor(weekStart) {
+    const counts = { all: state.transactions.length, '4w': 0, week: 0 };
+    if (!parseYmd(weekStart)) return counts;
+    const dates = state.transactions
+      .map((t) => String(t.date || '').slice(0, 10))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d));
+    for (const key of ['4w', 'week']) {
+      const rng = periodRange(key, weekStart);
+      counts[key] = dates.filter((d) => d >= rng.from && d <= rng.to).length;
+    }
+    return counts;
+  }
+
+  function updatePeriodNote() {
+    const note = $('periodNote');
+    if (!note) return;
+    let text = state.periodNoteBase || '';
+    if (state.periodUnavailable.length) {
+      text += (text ? ' · ' : '') + state.periodUnavailable.join('·') +
+        ' 기간에는 거래가 없어 선택할 수 없습니다.';
+    }
+    note.textContent = text;
+  }
+
+  function updatePeriodOptions(weekStart) {
+    const select = $('periodSelect');
+    if (!select) return;
+    if (weekStart) state.weekStart = weekStart;
+    const ws = state.weekStart;
+    const counts = periodCountsFor(ws);
+    const unavailable = [];
+    for (const opt of select.options) {
+      const key = opt.value;
+      const base = PERIOD_LABELS[key] || opt.dataset.label || opt.textContent;
+      opt.dataset.label = base;
+      if (!ws) {
+        // 측정 주를 아직 모르면 기간을 비활성화하지 않는다(서버 EMPTY_PERIOD 응답은 fallback으로 처리).
+        opt.disabled = key === 'all' ? counts.all === 0 : false;
+        opt.textContent = base;
+        opt.removeAttribute('title');
+        continue;
+      }
+      const n = key === 'all' ? counts.all : (counts[key] || 0);
+      opt.disabled = n === 0;
+      if (n === 0) {
+        opt.textContent = base + ' (거래 없음)';
+        opt.setAttribute('title', '이 내역에는 ' + base + ' 기간의 거래가 없어 선택할 수 없습니다.');
+        unavailable.push(base);
+      } else {
+        opt.textContent = base;
+        opt.removeAttribute('title');
+      }
+    }
+    const chosen = select.options[select.selectedIndex];
+    if (chosen && chosen.disabled) {
+      select.value = 'all';
+      state.period = 'all';
+    }
+    state.periodUnavailable = unavailable;
+    updatePeriodNote();
+  }
 
   function el(tag, opts, ...children) {
     const node = document.createElement(tag);
@@ -143,8 +236,12 @@
     state.transactions = Array.isArray(items) ? items : [];
     state.source = source;
     state.sourceLabel = label;
+    state.period = 'all';
+    const select = $('periodSelect');
+    if (select) select.value = 'all';
     clearError();
     renderTxSummary();
+    updatePeriodOptions(state.weekStart);
   }
 
   async function loadDemo() {
@@ -218,21 +315,50 @@
   }
 
   // ---------- 리포트 요청 ----------
+  async function postReport(period) {
+    const resp = await fetch('/api/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transactions: state.transactions, source: state.source, period: period }),
+    });
+    let data = null;
+    try {
+      data = await resp.json();
+    } catch (err) {
+      data = null;
+    }
+    return { resp: resp, data: data };
+  }
+
   async function requestReport() {
     if (!state.transactions.length || state.busy) return;
     clearError();
     $('banners').replaceChildren();
     setBusy(true, '주간 스냅샷과 내 소비를 맞춰 보는 중…');
     try {
-      const resp = await fetch('/api/report', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transactions: state.transactions, source: state.source, period: state.period }),
-      });
-      const data = await resp.json();
-      if (!resp.ok || !data.ok) throw new Error(apiErrorMessage(data, resp.status));
-      state.report = data;
-      renderReport(data);
+      const first = await postReport(state.period);
+      const err = (first.data && first.data.error) || {};
+      if (!first.resp.ok && err.code === 'EMPTY_PERIOD' && state.period !== 'all') {
+        // 고른 기간에 거래가 없으면 빨간 오류 대신 '전체 기간'으로 되돌려 다시 보여 준다.
+        const triedLabel = err.period_label || PERIOD_LABELS[state.period] || state.period;
+        const fallbackPeriod = (err.suggested_period && PERIOD_LABELS[err.suggested_period]) ? err.suggested_period : 'all';
+        state.period = fallbackPeriod;
+        const select = $('periodSelect');
+        if (select) select.value = fallbackPeriod;
+        const retry = await postReport(fallbackPeriod);
+        if (retry.resp.ok && retry.data && retry.data.ok) {
+          state.fallbackNotice = '선택한 기간인 ' + triedLabel + '에 거래가 없어 전체 기간으로 다시 보여 줍니다.';
+          state.report = retry.data;
+          renderReport(retry.data);
+          return;
+        }
+        throw new Error(apiErrorMessage(retry.data, retry.resp.status));
+      }
+      if (!first.resp.ok || !first.data || !first.data.ok) {
+        throw new Error(apiErrorMessage(first.data, first.resp.status));
+      }
+      state.report = first.data;
+      renderReport(first.data);
     } catch (err) {
       showError('리포트를 만들지 못했습니다.', err.message || String(err));
     } finally {
@@ -251,6 +377,10 @@
   function renderReport(report) {
     const banners = $('banners');
     banners.replaceChildren();
+    if (state.fallbackNotice) {
+      addBanner('info', state.fallbackNotice);
+      state.fallbackNotice = '';
+    }
     if (report.data_notice) addBanner('sample', report.data_notice);
     if (report.stale) {
       addBanner('stale', '이번 주 데이터를 새로 받지 못해 직전 주 측정(' + report.week_start + ')을 표시합니다.');
@@ -270,8 +400,10 @@
       el('span', { class: 'pill ' + (s.gap_level || ''), text: s.gap_label || '' })
     );
     const period = s.period ? s.period.from + ' ~ ' + s.period.to : '기간 없음';
-    $('periodNote').textContent = '기간: ' + (report.period_label || '전체 기간') +
+    state.periodNoteBase = '기간: ' + (report.period_label || '전체 기간') +
       ' · 실제 거래 기간 ' + period + ' · 측정 주 ' + week + ' 주 순위와 비교';
+    updatePeriodOptions(report.week_start);
+    updatePeriodNote();
 
     $('summaryStats').replaceChildren(
       statItem('전체 지출', won(s.total_expense) + (s.expense_count ? ' · 지출 ' + s.expense_count + '건' : '')),
@@ -444,24 +576,26 @@
 
     const rankingTable = el('details', { class: 'ai-ranking' },
       el('summary', { text: 'AI 종합 순위 상위 ' + (cat.rankings || []).length + '개 보기' }),
-      el('table', { class: 'rank-table' },
-        el('thead', {}, el('tr', {},
-          el('th', { text: '순위' }), el('th', { text: '브랜드' }), el('th', { text: '변동' }), el('th', { text: '내 지출' })
-        )),
-        el('tbody', {}, (cat.rankings || []).map((r) => {
-          const slug = r.slug || null;
-          const brandCell = el('td', {},
-            slug ? el('a', { href: '/b/' + encodeURIComponent(slug), text: r.name }) : r.name,
-            r.is_mine ? ' (내 소비)' : '',
-            slug ? [' ', extLink(genrankBrandUrl(slug), 'GenRank ↗')] : null
-          );
-          return el('tr', { class: r.is_mine ? 'mine' : '' },
-            el('td', { class: 'num', text: (r.rank === null || r.rank === undefined) ? '–' : String(r.rank) }),
-            brandCell,
-            el('td', { class: 'num' }, deltaEl(r.delta, r.previous_rank)),
-            el('td', { class: 'num', text: r.is_mine ? won(r.my_amount) : '-' })
-          );
-        }))
+      el('div', { class: 'table-wrap' },
+        el('table', { class: 'rank-table' },
+          el('thead', {}, el('tr', {},
+            el('th', { text: '순위' }), el('th', { text: '브랜드' }), el('th', { text: '변동' }), el('th', { text: '내 지출' })
+          )),
+          el('tbody', {}, (cat.rankings || []).map((r) => {
+            const slug = r.slug || null;
+            const brandCell = el('td', {},
+              slug ? el('a', { href: '/b/' + encodeURIComponent(slug), text: r.name }) : r.name,
+              r.is_mine ? ' (내 소비)' : '',
+              slug ? [' ', extLink(genrankBrandUrl(slug), 'GenRank ↗')] : null
+            );
+            return el('tr', { class: r.is_mine ? 'mine' : '' },
+              el('td', { class: 'num', text: (r.rank === null || r.rank === undefined) ? '–' : String(r.rank) }),
+              brandCell,
+              el('td', { class: 'num' }, deltaEl(r.delta, r.previous_rank)),
+              el('td', { class: 'num', text: r.is_mine ? won(r.my_amount) : '-' })
+            );
+          }))
+        )
       )
     );
 
@@ -574,6 +708,13 @@
     $('btnReport').addEventListener('click', requestReport);
     $('btnParseSms').addEventListener('click', parseSms);
     $('periodSelect').addEventListener('change', (event) => {
+      const chosen = event.target.options[event.target.selectedIndex];
+      if (chosen && chosen.disabled) {
+        // 거래가 없는 기간은 선택할 수 없다 — 조용히 전체 기간으로 되돌린다.
+        event.target.value = 'all';
+        state.period = 'all';
+        return;
+      }
       state.period = event.target.value || 'all';
       if (state.transactions.length && !state.busy) requestReport();
     });
@@ -584,6 +725,7 @@
     try {
       const resp = await fetch('/api/health');
       const health = await resp.json();
+      if (health && health.week_start) state.weekStart = health.week_start;
       applyHealth(health);
     } catch (err) {
       $('modeBadge').textContent = '연결 오류';
