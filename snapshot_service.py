@@ -76,11 +76,28 @@ class SnapshotService:
     def is_sample(self) -> bool:
         return bool(getattr(self.client, "is_mock", False))
 
+    @property
+    def origin(self) -> str:
+        """이 서비스가 지금 읽는 데이터의 출처 — 실 API 스냅샷인지 합성 샘플인지."""
+        return "sample_mock" if self.is_sample else "live_api"
+
+    @staticmethod
+    def _origin_of(snap: dict) -> str:
+        """스냅샷의 출처 표기. origin이 없는 이전 캐시는 sample 플래그로 추정한다."""
+        origin = snap.get("origin")
+        if origin in ("live_api", "sample_mock"):
+            return origin
+        return "sample_mock" if snap.get("sample") else "live_api"
+
     def _snapshot_key(self, week: str) -> str:
-        return "snapshot:%s:%s" % (self.language, week)
+        # 샘플(합성) 스냅샷은 실 API 스냅샷 캐시와 분리한다 — 실측 캐시를 합성으로, 합성을 실측으로
+        # 잘못 표시하거나 서로 덮어쓰지 않게 하기 위해서다(실 API 키는 snapshot:<lang>:<week> 그대로).
+        suffix = ":sample" if self.is_sample else ""
+        return "snapshot:%s:%s%s" % (self.language, week, suffix)
 
     def _latest_pointer_key(self) -> str:
-        return "snapshot_latest:%s" % self.language
+        suffix = ":sample" if self.is_sample else ""
+        return "snapshot_latest:%s%s" % (self.language, suffix)
 
     # ----- 측정 주 확인 -----
     def latest_week(self, force: bool = False) -> str:
@@ -176,6 +193,7 @@ class SnapshotService:
             "previous_week": previous_week(week),
             "built_at": None,
             "sample": self.is_sample,
+            "origin": self.origin,
             "models": None,
             "categories": {},
             "errors": [],
@@ -186,6 +204,12 @@ class SnapshotService:
         key = self._snapshot_key(week)
         cached = self.cache.read(key)
         if isinstance(cached, dict) and cached.get("week_start") == week:
+            # 출처가 다른 캐시(예: 예전 버전이 같은 키에 남긴 샘플 스냅샷)는 재사용하지 않는다.
+            if self._origin_of(cached) != self.origin:
+                cached = None
+        else:
+            cached = None
+        if cached is not None:
             snap = cached
         else:
             snap = self._new_snapshot(week)
@@ -217,7 +241,14 @@ class SnapshotService:
                 snap["errors"].append({"category_id": cid, "label": get_rule(cid)["label"],
                                        "status": 0, "code": "PARSE_ERROR", "message": str(exc)[:200]})
 
-        snap["built_at"] = utc_now_iso()
+        now_iso = utc_now_iso()
+        if cached is None or changed or not snap.get("built_at"):
+            # 스냅샷을 새로 만든(또는 갱신한) 시각. 캐시를 그대로 재사용한 경우에는 원래 생성 시각을 유지하고
+            # 마지막으로 확인한 시각은 checked_at에 따로 남긴다.
+            snap["built_at"] = now_iso
+            changed = True
+        snap["checked_at"] = now_iso
+        snap["origin"] = self.origin
         snap["sample"] = self.is_sample
         if changed or cached is None:
             self.cache.write(key, snap)
@@ -230,7 +261,8 @@ class SnapshotService:
             prev_week = pointer.get("week_start")
             if prev_week and prev_week != week:
                 prev = self.cache.read(self._snapshot_key(prev_week))
-                if isinstance(prev, dict) and prev.get("categories"):
+                if (isinstance(prev, dict) and prev.get("categories")
+                        and self._origin_of(prev) == self.origin):
                     out = dict(prev)
                     out["stale"] = True
                     out["requested_week"] = week
@@ -251,7 +283,8 @@ class SnapshotService:
         except SnapshotUnavailable:
             return None
         snap = self.cache.read(self._snapshot_key(week))
-        if isinstance(snap, dict) and snap.get("categories"):
+        if (isinstance(snap, dict) and snap.get("categories")
+                and self._origin_of(snap) == self.origin):
             return snap
         return None
 
@@ -261,6 +294,7 @@ class SnapshotService:
             "previous_week": snap.get("previous_week"),
             "built_at": snap.get("built_at"),
             "sample": bool(snap.get("sample")),
+            "origin": self._origin_of(snap),
             "stale": bool(snap.get("stale")),
             "categories": [c.get("id") for c in (snap.get("categories") or {}).values()],
             "errors": snap.get("errors") or [],
