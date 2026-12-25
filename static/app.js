@@ -496,7 +496,7 @@
         el('h3', { id: 'cat-' + cat.id, text: cat.label }),
         el('div', { class: 'sub', text: '내 지출 ' + won(cat.my_total) + ' · 전체의 ' + pct(cat.share_of_total_pct) + ' · ' + cat.transaction_count + '건' })
       ),
-      el('span', { class: 'pill ' + (cat.top1_share_pct < 20 ? 'medium' : ''), text: cat.top1_share_pct < 20 ? '격차 큼' : '비교' })
+      el('span', { class: 'pill ' + (cat.top1_share_pct < (summary.gap_category_threshold_pct || 20) ? 'medium' : ''), text: cat.top1_share_pct < (summary.gap_category_threshold_pct || 20) ? '격차 큼' : '비교' })
     );
 
     const links = el('p', { class: 'cat-links' },

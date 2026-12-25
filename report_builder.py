@@ -13,6 +13,13 @@ FIXED_NOTICE = "AI 추천 언급 순위이며 품질·판매 순위 아님"
 ATTRIBUTION = {"label": "출처: GenRank.com", "url": "https://www.genrank.com"}
 MAX_TRANSACTIONS = 2000
 
+# 전체 AI 1위 정렬도(top1_spend ÷ weighted_expense)로 매기는 격차 등급 임계값(%)
+GAP_HIGH_PCT = 15
+GAP_MEDIUM_PCT = 35
+# 카테고리별 '격차 큰 카테고리' 판정 임계값 — 그 카테고리 자체의 AI 1위 브랜드 지출 비중(%)
+# (top1_share_pct = top1_spend ÷ my_total). 전체 격차 등급(15%·35%)과는 다른 기준이다.
+CATEGORY_GAP_PCT = 20
+
 
 class ValidationError(ValueError):
     def __init__(self, message: str, code: str = "INVALID_TRANSACTIONS"):
@@ -499,9 +506,9 @@ def build_report(transactions, snapshot: dict) -> dict:
     # 정렬도·격차 등급·요약 문장 모두 같은 분모(분석 대상 카테고리 지출 = weighted_total)를 쓴다.
     top1_alignment = _pct(top1_sum, weighted_total)
     top3_alignment = _pct(top3_sum, weighted_total)
-    if top1_alignment < 15:
+    if top1_alignment < GAP_HIGH_PCT:
         gap_level, gap_label = "high", "격차 큼"
-    elif top1_alignment < 35:
+    elif top1_alignment < GAP_MEDIUM_PCT:
         gap_level, gap_label = "medium", "격차 보통"
     else:
         gap_level, gap_label = "low", "정렬 높음"
@@ -553,7 +560,7 @@ def build_report(transactions, snapshot: dict) -> dict:
             names = b.get("top1_names") or []
             if my_top and any(normalize_text(n) == normalize_text(my_top) for n in names):
                 match_count += 1
-            if b["top1_share_pct"] < 20:
+            if b["top1_share_pct"] < CATEGORY_GAP_PCT:
                 gap_count += 1
         if match_count:
             insights.append(
@@ -567,8 +574,8 @@ def build_report(transactions, snapshot: dict) -> dict:
             )
         if gap_count:
             insights.append(
-                "내 소비와의 격차가 큰 카테고리(AI 1위 브랜드 지출 비중 20%% 미만)는 %d곳 중 %d곳입니다."
-                % (len(covered_blocks), gap_count)
+                "내 소비와의 격차가 큰 카테고리(AI 1위 브랜드 지출 비중 %d%% 미만)는 %d곳 중 %d곳입니다."
+                % (CATEGORY_GAP_PCT, len(covered_blocks), gap_count)
             )
         aligned = max(covered_blocks, key=lambda b: (b["top1_share_pct"], b["my_total"]))
         if aligned.get("top1"):
@@ -646,7 +653,10 @@ def build_report(transactions, snapshot: dict) -> dict:
             "top3_alignment_pct": top3_alignment,
             "gap_level": gap_level,
             "gap_label": gap_label,
-            "gap_category_count": sum(1 for b in covered_blocks if b["top1_share_pct"] < 20),
+            "gap_category_count": gap_count,
+            "gap_category_threshold_pct": CATEGORY_GAP_PCT,
+            "gap_high_threshold_pct": GAP_HIGH_PCT,
+            "gap_medium_threshold_pct": GAP_MEDIUM_PCT,
         },
         "categories": covered_blocks,
         "discovery": {

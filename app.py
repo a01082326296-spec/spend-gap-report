@@ -33,7 +33,7 @@ from genrank_client import GenRankClient, GenRankError
 from mapper import CATEGORY_RULES, RULE_BY_ID
 from mock_data import MockGenRankClient
 from report_builder import (FIXED_NOTICE, ATTRIBUTION, ValidationError, build_report,
-                            sanitize_transactions)
+                            sanitize_transactions, GAP_HIGH_PCT, GAP_MEDIUM_PCT, CATEGORY_GAP_PCT)
 from snapshot_service import (SnapshotService, SnapshotUnavailable,
                               load_category_key_overrides, parse_category_ids)
 
@@ -317,17 +317,25 @@ def create_app(settings: dict | None = None) -> Flask:
     @app.get("/how")
     def methodology_page():
         snap, _err = _try_snapshot()
+        snap_cats = (snap or {}).get("categories") or {}
         categories = []
         for rule in CATEGORY_RULES:
+            cid = rule["id"]
+            # 표에는 지금 런타임에 실제로 쓰는 key를 보여 준다:
+            # GENRANK_CATEGORY_KEYS override → 스냅샷이 확정한 key → 규칙 기본 key 순.
+            key = (key_overrides.get(cid)
+                   or (snap_cats.get(cid) or {}).get("key")
+                   or rule.get("key") or "")
             categories.append({
-                "id": rule["id"], "label": rule["label"], "key": rule.get("key") or "",
-                "internal_url": "/c/" + rule["id"],
+                "id": cid, "label": rule["label"], "key": key,
+                "internal_url": "/c/" + cid,
             })
         return render_template(
             "methodology.html", categories=categories,
-            methodology_version=next((c.get("methodology_version") for c in ((snap or {}).get("categories") or {}).values()
+            methodology_version=next((c.get("methodology_version") for c in snap_cats.values()
                                       if c.get("methodology_version")), "") or "",
-            gap_thresholds={"high": 15, "medium": 35},
+            gap_thresholds={"high": GAP_HIGH_PCT, "medium": GAP_MEDIUM_PCT,
+                            "category": CATEGORY_GAP_PCT},
             **_page_ctx(
                 page_title="산식·출처 안내 — 점수·순위·격차를 계산하는 방법 | 소비 격차 리포트",
                 page_description="GenRank.com 주간 AI 추천 순위의 점수·순위와 내 소비 격차(정렬도·격차 등급)를 어떤 공식과 데이터로 계산하는지, 기간·매칭 규칙과 한계까지 설명합니다. 출처: GenRank.com.",

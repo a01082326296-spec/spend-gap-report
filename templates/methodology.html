@@ -31,7 +31,7 @@
   </ul>
   <div class="table-wrap">
     <table class="rank-table">
-      <thead><tr><th>카테고리</th><th>GenRank 카테고리 key</th><th>GenRank.com 원문</th></tr></thead>
+      <thead><tr><th>카테고리</th><th>GenRank 카테고리 key (지금 적용 중)</th><th>GenRank.com 원문</th></tr></thead>
       <tbody>
         {% for c in categories %}
         <tr>
@@ -67,7 +67,8 @@
         <tr><td>분석 지출</td><td><code>weighted_expense</code></td><td>내 지출 중 스냅샷의 6개 카테고리에 매칭된 금액의 합. 격차·정렬도의 공통 분모입니다.</td></tr>
         <tr><td>AI 1위 정렬도</td><td><code>top1_spend ÷ weighted_expense</code></td><td>AI 1위 브랜드에 쓴 돈의 비중(%). 카테고리별로 낸 뒤 전체를 같은 분모로 다시 계산합니다.</td></tr>
         <tr><td>AI 상위 3개 정렬도</td><td><code>top3_spend ÷ weighted_expense</code></td><td>AI 상위 3개 브랜드에 쓴 돈의 비중(%).</td></tr>
-        <tr><td>격차 등급</td><td>AI 1위 정렬도 {{ gap_thresholds.high }}% 미만 = 격차 큼 · {{ gap_thresholds.medium }}% 미만 = 격차 보통 · 그 이상 = 정렬 높음</td><td>카테고리별 격차 판정에도 같은 기준(1위 브랜드 지출 비중 {{ gap_thresholds.high }}% 미만)을 씁니다.</td></tr>
+        <tr><td>격차 등급(전체)</td><td>AI 1위 정렬도 {{ gap_thresholds.high }}% 미만 = 격차 큼 · {{ gap_thresholds.medium }}% 미만 = 격차 보통 · 그 이상 = 정렬 높음</td><td>분석 대상 카테고리 지출 전체로 계산한 AI 1위 정렬도(<code>top1_spend ÷ weighted_expense</code>) 기준입니다.</td></tr>
+        <tr><td>격차 큰 카테고리</td><td>카테고리별 AI 1위 브랜드 지출 비중 {{ gap_thresholds.category }}% 미만</td><td>카테고리마다 따로 계산한 <code>top1_share_pct</code>(<code>top1_spend ÷ my_total</code>) 기준입니다. 전체 격차 등급({{ gap_thresholds.high }}%·{{ gap_thresholds.medium }}%)과는 다른 기준입니다.</td></tr>
         <tr><td>AI 상위 10개 밖 지출</td><td><code>weighted_expense − (순위 응답 상위 10행에 매칭된 내 브랜드 지출)</code></td><td>내 최다 지출 브랜드가 AI 상위 10위 밖인 카테고리도 따로 셉니다.</td></tr>
       </tbody>
     </table>

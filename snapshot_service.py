@@ -242,6 +242,7 @@ class SnapshotService:
                                        "status": 0, "code": "PARSE_ERROR", "message": str(exc)[:200]})
 
         now_iso = utc_now_iso()
+        previous_checked_at = snap.get("checked_at")
         if cached is None or changed or not snap.get("built_at"):
             # 스냅샷을 새로 만든(또는 갱신한) 시각. 캐시를 그대로 재사용한 경우에는 원래 생성 시각을 유지하고
             # 마지막으로 확인한 시각은 checked_at에 따로 남긴다.
@@ -250,7 +251,9 @@ class SnapshotService:
         snap["checked_at"] = now_iso
         snap["origin"] = self.origin
         snap["sample"] = self.is_sample
-        if changed or cached is None:
+        # 캐시를 그대로 재사용한 경우에도 checked_at은 저장본에 함께 갱신해 반환 객체와 저장본을 일치시킨다.
+        # 같은 초 안의 반복 호출은 checked_at이 같으므로 다시 쓰지 않는다.
+        if changed or cached is None or previous_checked_at != now_iso:
             self.cache.write(key, snap)
         if snap["categories"]:
             self.cache.write(self._latest_pointer_key(), {"week_start": week})

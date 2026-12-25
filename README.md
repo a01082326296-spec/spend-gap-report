@@ -34,7 +34,7 @@
 - **결과 뒤 이어서 할 일**: 가장 어긋난 카테고리의 순위 페이지로 이동, 카테고리별 순위 페이지 이동, **요약 링크 공유**(`/r/<token>`), 다음 측정 주에 다시 보기 안내.
 - **발견 문장은 '내 소비와의 격차' 중심**: AI 1위 브랜드와 내 최다 지출 브랜드가 같은 카테고리 수, AI 1위 지출 비중이 20% 미만인 카테고리 수, 가장 잘 맞는 카테고리. 표면별 1위는 카드의 보조 정보로만 둡니다.
 - **오류·빈 결과 처리**: 429(남은 초 표시), 503(직전 주 스냅샷 또는 안내), 404 `WEEK_NOT_MEASURED`, 카테고리 미매칭 지출("기타"), 선택한 기간에 거래가 없을 때의 안내(`EMPTY_PERIOD`).
-- **산식·출처 안내(`/how`)**: GenRank 점수·순위를 어떻게 읽는지(AI 1위 = `rank == 1`, 공동 1위, 상위 3개, 표면별 1위는 언급 수 기준), 내 소비 격차 계산식(`top1_spend ÷ weighted_expense`), 격차 등급 기준(15%·35%), 기간·매칭 규칙, 한계를 한 페이지에 적었습니다. 홈·푸터·리포트의 `이어서 할 일`에서 링크합니다.
+- **산식·출처 안내(`/how`)**: GenRank 점수·순위를 어떻게 읽는지(AI 1위 = `rank == 1`, 공동 1위, 상위 3개, 표면별 1위는 언급 수 기준), 내 소비 격차 계산식(`top1_spend ÷ weighted_expense`), 격차 등급 기준(전체 15%·35%, 카테고리별 격차 20%), 기간·매칭 규칙, 한계를 한 페이지에 적었습니다. 카테고리 key 표는 `GENRANK_CATEGORY_KEYS` override·스냅샷 확정 key를 반영한 지금 적용 중인 key를 보여 줍니다. 홈·푸터·리포트의 `이어서 할 일`에서 링크합니다.
 - **데이터 출처 라벨**: 리포트 응답의 `data_origin`(`kind: live_api | sample_mock`, `label`, `week_start`, `built_at`), `/api/health`의 `data_origin`, 공개 페이지의 샘플 안내 띠. 샘플(합성) 스냅샷 캐시는 `snapshot:<lang>:<week>:sample`으로 분리해 실측 캐시와 섞이거나 서로 덮어쓰지 않습니다.
 - **발견 사실 보강**: "AI 종합 순위 상위 10개에 없는 브랜드에 쓴 돈", "AI 1위 브랜드에 한 번도 쓰지 않은 카테고리 수", "내 최다 지출 브랜드가 AI 상위 10위 밖인 카테고리 수"를 숫자와 함께 요약에 넣습니다(`discovery.outside_top10_spend` 등).
 - **경계 케이스 방어**: ① 동률·누락 `rank`는 `rank` 오름차순 → `score` 내림차순 → 브랜드명 사전순으로 결정적 정렬하고, `rank` 누락 행은 뒤로 보내며 `warnings`에 경고를 남깁니다. ② 빈 표면이나 모든 브랜드 `mentions`가 0인 표면은 첫 행을 1위로 쓰지 않고 `brand: null`·`측정된 언급 없음`으로 표시합니다. ③ 브랜드 매칭은 완전 일치 > 정규화 일치 > 별칭(ASCII 경계 검사) 순이며, 복수 브랜드가 같은 우선순위로 충돌하면 추측하지 않고 어느 쪽에도 귀속하지 않습니다. ④ **AI 1위는 `rank == 1` 행만** 인정합니다. 공동 1위가 여럿이면 `top1_names`·`top1_label`에 전부 표시하고 `top1_spend`도 전부 합산하며, `rank 1` 행이 없으면 첫 행을 올리지 않고 `top1: null` + 경고를 남깁니다. ⑤ 상위 3개 지출(`top3_spend`)은 `rank <= 3` 행에 매칭된 **내 브랜드를 브랜드 단위로 중복 없이 한 번씩** 합산합니다(KT와 KT 모바일처럼 같은 내 브랜드에 매칭되는 복수 행·같은 slug 중복 행도 1회). ⑥ 요약 문장·정렬도 퍼센트·`gap_level` 등급은 모두 **분석 대상 카테고리 지출(`weighted_expense`)**을 같은 분모로 씁니다. ⑦ 키워드 경계는 좌측을 ASCII로 시작하는 키워드에만 적용해 `24카페`·`M카페`처럼 한글 키워드에 ASCII 접두가 붙어도 매칭하고, 우측은 모든 키워드에 적용해 `카페24` 오분류를 막습니다. Top-1이 없는 카드의 서비스별 1위 브랜드 칩은 차이(`diff`)가 아닌 중립(`neutral`)으로 표시합니다.
@@ -101,7 +101,7 @@ gunicorn -w 2 -b "0.0.0.0:${PORT:-8000}" wsgi:app
 - **`/questions/results`는 쓰지 않습니다** — 반환 질문 수만큼 일·월 한도를 차감하기 때문입니다.
 - **재배포 금지 준수**: 전체 지수 덤프를 저장·제공하지 않고, 이 서비스가 비교에 쓴 6개 카테고리 범위의 응답만 캐시하며 모든 화면에 `출처: GenRank.com`과 측정 주를 표시합니다. 브랜드 페이지도 **6개 카테고리 상위 10개 행 + 내 소비 매칭 브랜드**만 만듭니다.
 - **특정 주 고정**: `/categories/{key}/rankings?week=<week_start>`로 요청해 같은 주의 숫자만 보여 줍니다. 해당 주가 아직 측정되지 않았으면(`404 WEEK_NOT_MEASURED`) 최신 유지 회차로 한 번 더 시도하고 그 주를 화면에 표시합니다.
-- **실 API 카테고리 key**: 언어 인덱스마다 카테고리 key가 다를 수 있어 `mapper.py` 규칙의 `key`(2026-12-21 `language=ko` 실측)를 쓰고, 규칙에 key가 없는 카테고리만 `/categories?q={검색어}`로 찾습니다. `GENRANK_CATEGORY_KEYS`로 덮어쓸 수 있습니다.
+- **실 API 카테고리 key**: 언어 인덱스마다 카테고리 key가 다를 수 있어 `mapper.py` 규칙의 `key`(2026-12-21 `language=ko` 실측)를 쓰고, 규칙에 key가 없는 카테고리만 `/categories?q={검색어}`로 찾습니다. `GENRANK_CATEGORY_KEYS`로 덮어쓸 수 있고, `/how`의 카테고리 key 표도 기본값이 아니라 override·스냅샷으로 확정된 지금 적용 중인 key를 표시합니다.
 
 ### 실 API v2 실측 카테고리 (2026-12-21, `language=ko`, 측정 주 2026-12-20)
 
@@ -155,9 +155,9 @@ GET /categories/{key}/citations?language=ko&limit=10&urls=2
 
 ### 데이터 출처 라벨과 산식 안내
 
-- **`data_origin`** — `POST /api/report` 성공 응답과 `GET /api/health`에 붙습니다: `kind`(`live_api` = GenRank API v2 실측 스냅샷 / `sample_mock` = 합성 샘플), `label`, `week_start`, `built_at`. `built_at`은 스냅샷을 새로 만든(또는 갱신한) 시각이며, 캐시를 그대로 재사용하면 원래 생성 시각을 유지합니다(마지막 확인 시각은 `checked_at`). 화면은 리포트의 `데이터: …` 줄(`#originNote`)과 `샘플 모드` 배지·안내 띠로 표시합니다.
+- **`data_origin`** — `POST /api/report` 성공 응답과 `GET /api/health`에 붙습니다: `kind`(`live_api` = GenRank API v2 실측 스냅샷 / `sample_mock` = 합성 샘플), `label`, `week_start`, `built_at`. `built_at`은 스냅샷을 새로 만든(또는 갱신한) 시각이며, 캐시를 그대로 재사용하면 원래 생성 시각을 유지합니다(마지막 확인 시각은 `checked_at`, 캐시 적중 시에도 저장본에 함께 갱신). 화면은 리포트의 `데이터: …` 줄(`#originNote`)과 `샘플 모드` 배지·안내 띠로 표시합니다.
 - **샘플 캐시 분리** — 샘플 모드의 스냅샷은 `snapshot:<lang>:<week>:sample`, 실 API 스냅샷은 `snapshot:<lang>:<week>`에 저장됩니다. 출처가 다른 캐시는 읽지 않으므로, 실측 스냅샷이 있는 폴더에서 샘플 모드로 열어도 실측을 합성으로, 샘플을 실측(`live_ok`)으로 잘못 표시하지 않습니다. 공유 토큰에도 `sm`(샘플 여부)을 담아 `/r/<token>`에 샘플 안내를 띄웁니다.
-- **산식(`/how`)** — AI 1위는 `rank == 1` 행만(공동 1위는 모두 합산, `rank 1` 행이 없으면 1위 없음), 상위 3개는 `rank <= 3` 행에 매칭된 내 브랜드를 브랜드 단위로 중복 없이 합산. AI 1위 정렬도 = `top1_spend ÷ weighted_expense`(분석 대상 카테고리 지출), 격차 등급은 정렬도 15% 미만 `격차 큼` · 35% 미만 `격차 보통` · 이상 `정렬 높음`. 표면별 1위는 각 AI 서비스의 **언급 수** 최대값 기준입니다. 기간은 전체 / 최근 4주(측정 주 포함 4주) / 측정 주(7일).
+- **산식(`/how`)** — AI 1위는 `rank == 1` 행만(공동 1위는 모두 합산, `rank 1` 행이 없으면 1위 없음), 상위 3개는 `rank <= 3` 행에 매칭된 내 브랜드를 브랜드 단위로 중복 없이 합산. AI 1위 정렬도 = `top1_spend ÷ weighted_expense`(분석 대상 카테고리 지출), 격차 등급은 정렬도 15% 미만 `격차 큼` · 35% 미만 `격차 보통` · 이상 `정렬 높음`. 카테고리별 `격차 큰 카테고리`는 그 카테고리 자체의 AI 1위 브랜드 지출 비중(`top1_share_pct = top1_spend ÷ my_total`) **20% 미만** 기준입니다(전체 격차 등급과 다른 기준, `report_builder.CATEGORY_GAP_PCT`). 표면별 1위는 각 AI 서비스의 **언급 수** 최대값 기준입니다. 기간은 전체 / 최근 4주(측정 주 포함 4주) / 측정 주(7일).
 - **접근성** — 결과를 만든 뒤 리포트 제목(`#reportTitle`, `tabindex="-1"`)으로 초점을 옮기고, 로딩 중에는 `#report`에 `aria-busy`를 붙입니다. 동작 줄이기 설정(`prefers-reduced-motion`)에서는 부드러운 스크롤을 쓰지 않고, JavaScript가 꺼져 있으면 `<noscript>` 안내와 서버 렌더 페이지(`/c/coffee`·`/how`)로 이어집니다. 본문 보조 글자색 대비는 WCAG AA(4.5:1) 이상입니다.
 
 ### 공개 페이지·SEO
@@ -252,6 +252,7 @@ python3 -m pytest -q
 - `test_public_pages.py`: 첫 HTML SSR·SEO 메타·canonical·og:image, `/c/<id>`·`/b/<slug>` 200/404, 브랜드 색인 경계(상위 10행 + 매칭 브랜드만, matrix·이력 전용 브랜드 제외), slug 별칭·중복 카테고리 병합, `robots.txt`·`sitemap.xml`·og 이미지 크기, 그라데이션·금기어 제거와 링크 템플릿, 공유 토큰에 입력 원문 0·조회 시 파일 쓰기 0, 기간 필터·라벨, `GENRANK_REQUIRE_LIVE` 가드, gunicorn·Dockerfile·LICENSE·README 점검
 - `test_v11_fixes.py`: v1.1 감사 결함 F-1~F-5(빈 기간 안내·`/og-image.png` 별칭·scroll-padding·표 래퍼·실제 ko-kr slug) 회귀 14건
 - `test_v12_fixes.py`: v1.2 개선 회귀 — `data_origin` 라벨·샘플/실측 스냅샷 캐시 분리, `/how` 산식 페이지·사이트맵, 발견 사실(`discovery`), 샘플 안내 띠·공유 토큰 샘플 플래그, 접근성 마크업(초점 이동·`aria-busy`·`<noscript>`·동작 줄이기), 색 대비 AA, README 문서 점검
+- `test_v121_fixes.py`: v1.2.1 정정 회귀 — 카테고리별 격차 기준 20%와 18%/20% 경계, `/how` 산식 문구가 코드와 같은 기준인지, `/how` 카테고리 key 표의 override·스냅샷 확정 effective key, 캐시 적중 시 `checked_at` 저장본 갱신
 
 ---
 
@@ -297,8 +298,9 @@ python3 -m pytest -q
 - [x] `/c/<id>`·`/b/<slug>` SSR, 첫 HTML SSR 블록, `robots.txt`·`sitemap.xml`·canonical·`og:image`
 - [x] 그라데이션 제거·세로 리포트·금기 문구 교체, 결과 뒤 이어서 할 일
 - [x] `GENRANK_REQUIRE_LIVE` 가드, gunicorn·Dockerfile·Procfile, 프리웜·라이브 점검 스크립트
-- [x] `pytest -q` 전체 통과(110 passed)
+- [x] `pytest -q` 전체 통과(118 passed)
 - [x] v1.2: `/how` 산식·출처 안내, `data_origin` 출처 라벨·샘플 캐시 분리, 발견 사실 보강, 접근성(초점 이동·`aria-busy`·AA 대비), 시연 영상 녹화 패키지(`demo-video-script-v12.md`)
+- [x] v1.2.1: 카테고리별 격차 기준을 20%(`CATEGORY_GAP_PCT`)로 코드·문서 통일(18%/20% 경계 테스트 포함), `/how` 카테고리 key 표가 override·스냅샷 확정 effective key 표시, 캐시 적중 시 `checked_at` 저장본 갱신
 - [ ] 공개 배포 주소에서 `GET /how`·샘플 안내 띠·`#originNote` 표시 확인(오너 승인·배포 후)
 - [ ] 공개 배포 주소에서 로그인 없이 데모 120건 → 리포트까지 동작 확인(오너 승인·배포 후)
 - [ ] 배포 후 `/api/health` `mode: live`·`snapshot_ready: true`·6개 카테고리·`week_start` 실측
