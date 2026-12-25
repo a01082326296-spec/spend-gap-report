@@ -1,0 +1,110 @@
+{% extends "public_base.html" %}
+{% block content %}
+<nav class="crumbs" aria-label="위치"><a href="/">홈</a> <span aria-hidden="true">/</span> <span>산식·출처 안내</span></nav>
+
+<section class="page-head">
+  <p class="eyebrow">산식·출처 안내</p>
+  <h1>점수·순위·격차는 어떻게 계산하나</h1>
+  <p class="page-desc">
+    이 서비스는 <strong>GenRank.com API v2</strong>의 주간 AI 추천 순위를 그대로 가져와, 내가 넣은 소비 내역과 카테고리별로 맞춰 봅니다.
+    화면에 나오는 숫자마다 어떤 데이터에서 왔고 어떤 식으로 계산했는지 아래에 적었습니다.
+    측정 주 <strong>{{ week_start or '확인 중' }}</strong> 주{% if methodology_version %} · GenRank 측정법 <strong>{{ methodology_version }}</strong>{% endif %} · <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>.
+  </p>
+</section>
+
+<section class="panel" aria-labelledby="qTitle">
+  <h2 id="qTitle">이 서비스가 답하는 질문</h2>
+  <ol class="plain-list">
+    <li><strong>이번 주 AI 6곳이 1위로 꼽은 브랜드는 어디인가?</strong> — 카테고리 6개(커피·음식 배달 및 밀키트·이커머스 및 쇼핑·패션 및 의류·영상 스트리밍 앱·통신)마다 GenRank.com의 주간 종합 순위 1위.</li>
+    <li><strong>나는 그 브랜드에 얼마나 썼나?</strong> — 분석 대상 카테고리 지출 중 AI 1위 브랜드에 쓴 돈과 비중, 상위 3개 브랜드 비중.</li>
+    <li><strong>가장 어긋난 곳은 어디이고, 다음에 무엇을 보나?</strong> — 격차 큰 카테고리, 내 소비 상위 브랜드의 순위, 카테고리·브랜드별 GenRank.com 원문 페이지로 이어지는 링크.</li>
+  </ol>
+</section>
+
+<section class="panel" aria-labelledby="srcTitle">
+  <h2 id="srcTitle">1. 데이터 출처 — GenRank.com API v2</h2>
+  <ul class="plain-list">
+    <li><strong>측정 주</strong>: 일요일 00:00(KST)에 시작하는 주간 회차입니다. 화면의 모든 카드에 측정 주와 <code>출처: GenRank.com</code>을 표시합니다.</li>
+    <li><strong>쓰는 응답</strong>: 카테고리별 <code>rankings</code>(종합 순위·점수·전주 순위)·<code>matrix</code>(AI 서비스별 언급)·<code>history</code>(최근 8주)·<code>citations</code>(답변에 인용된 상위 도메인), 그리고 <code>/runs</code>·<code>/models</code>입니다.</li>
+    <li><strong>범위</strong>: 이 서비스가 비교에 쓰는 6개 카테고리의 순위 응답 상위 10개 행과 내 소비 매칭 브랜드만 저장·표시합니다. 전체 지수를 재배포하지 않습니다.</li>
+    <li><strong>갱신</strong>: 측정 주마다 응답을 한 번만 받아 스냅샷으로 캐시하고, 새 주 측정이 나오면 다시 읽어 갱신합니다.</li>
+  </ul>
+  <div class="table-wrap">
+    <table class="rank-table">
+      <thead><tr><th>카테고리</th><th>GenRank 카테고리 key</th><th>GenRank.com 원문</th></tr></thead>
+      <tbody>
+        {% for c in categories %}
+        <tr>
+          <td><a href="{{ c.internal_url }}">{{ c.label }}</a></td>
+          <td><code>{{ c.key or '확인 중' }}</code></td>
+          <td>{% if c.key %}<a href="{{ genrank_category_url(c.key) }}" target="_blank" rel="noopener">카테고리 페이지 ↗</a>{% else %}-{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="panel-foot">측정 주 {{ week_start or '확인 중' }} 주 · <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a> · AI 추천 언급 순위이며 품질·판매 순위 아님</p>
+</section>
+
+<section class="panel" aria-labelledby="scoreTitle">
+  <h2 id="scoreTitle">2. GenRank 점수·순위를 읽는 법</h2>
+  <ul class="plain-list">
+    <li><strong>점수</strong>: GenRank.com이 발표한 점수(<code>score</code>)를 그대로 씁니다. 여러 AI 서비스의 언급을 가중 합산한 값이며, 이 서비스가 다시 계산하지 않습니다.</li>
+    <li><strong>순위</strong>: GenRank.com의 <code>rank</code>를 그대로 씁니다. 변동(▲/▼)은 <code>previous_rank</code>와의 차이입니다.</li>
+    <li><strong>AI 1위</strong>: <code>rank == 1</code>인 행만 1위로 인정합니다. 공동 1위가 여럿이면 모두 표시하고 지출도 모두 합산합니다. <code>rank 1</code> 행이 없으면 첫 행을 1위로 올리지 않고 "표시할 1위 없음"으로 둡니다.</li>
+    <li><strong>상위 3개</strong>: <code>rank &lt;= 3</code>인 행에 매칭된 내 브랜드를 <em>브랜드 단위로 중복 없이</em> 한 번씩 합산합니다.</li>
+    <li><strong>AI 서비스별 1위</strong>: 각 AI 서비스가 그 카테고리 답변에서 <em>가장 많이 언급한</em> 브랜드입니다(언급 수 기준, 점수 기준 아님). 측정된 언급이 0인 서비스는 1위로 표시하지 않습니다.</li>
+    <li><strong>인용 출처</strong>: 카테고리 답변에 인용된 상위 도메인과 응답 수입니다.</li>
+  </ul>
+</section>
+
+<section class="panel" aria-labelledby="calcTitle">
+  <h2 id="calcTitle">3. 내 소비와의 격차 계산</h2>
+  <div class="table-wrap">
+    <table class="rank-table">
+      <thead><tr><th>지표</th><th>계산식</th><th>설명</th></tr></thead>
+      <tbody>
+        <tr><td>분석 지출</td><td><code>weighted_expense</code></td><td>내 지출 중 스냅샷의 6개 카테고리에 매칭된 금액의 합. 격차·정렬도의 공통 분모입니다.</td></tr>
+        <tr><td>AI 1위 정렬도</td><td><code>top1_spend ÷ weighted_expense</code></td><td>AI 1위 브랜드에 쓴 돈의 비중(%). 카테고리별로 낸 뒤 전체를 같은 분모로 다시 계산합니다.</td></tr>
+        <tr><td>AI 상위 3개 정렬도</td><td><code>top3_spend ÷ weighted_expense</code></td><td>AI 상위 3개 브랜드에 쓴 돈의 비중(%).</td></tr>
+        <tr><td>격차 등급</td><td>AI 1위 정렬도 {{ gap_thresholds.high }}% 미만 = 격차 큼 · {{ gap_thresholds.medium }}% 미만 = 격차 보통 · 그 이상 = 정렬 높음</td><td>카테고리별 격차 판정에도 같은 기준(1위 브랜드 지출 비중 {{ gap_thresholds.high }}% 미만)을 씁니다.</td></tr>
+        <tr><td>AI 상위 10개 밖 지출</td><td><code>weighted_expense − (순위 응답 상위 10행에 매칭된 내 브랜드 지출)</code></td><td>내 최다 지출 브랜드가 AI 상위 10위 밖인 카테고리도 따로 셉니다.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>기간 선택</h3>
+  <ul class="plain-list">
+    <li><strong>전체 기간</strong>: 넣은 모든 거래.</li>
+    <li><strong>최근 4주</strong>: 측정 주 7일을 포함한 4주(측정 주 시작 3주 전 ~ 측정 주 마지막 날).</li>
+    <li><strong>측정 주</strong>: 측정 주 7일(일요일~토요일). 거래가 없으면 그 선택지는 비활성화되고, 응답이 비어 있으면 전체 기간으로 다시 보여 줍니다.</li>
+    <li>화면의 "기간" 줄에 고른 기간과 실제 거래 기간을 함께 표시합니다. 순위는 항상 측정 주 기준입니다.</li>
+  </ul>
+  <h3>가맹점 → 브랜드 매칭</h3>
+  <ul class="plain-list">
+    <li>완전 일치 → 정규화 일치(대소문자·공백·기호 제거) → 별칭 순서로 매칭하고, 영문 키워드는 좌우 ASCII 경계를 확인해 <code>24카페</code>·<code>M카페</code>는 잡고 <code>카페24</code>는 잡지 않습니다.</li>
+    <li>어느 브랜드에도 속하지 않으면 추측하지 않고 "카테고리를 찾지 못한 지출"로 따로 묶습니다. 입금·취소 등 지출이 아닌 줄은 계산에서 뺍니다.</li>
+  </ul>
+</section>
+
+<section class="panel" aria-labelledby="limitTitle">
+  <h2 id="limitTitle">4. 한계와 주의</h2>
+  <ul class="plain-list">
+    <li><strong>AI 추천 언급 순위이며 품질·판매 순위가 아닙니다.</strong> 순위가 높다고 그 브랜드가 더 좋다는 뜻이 아닙니다.</li>
+    <li><strong>합성 데모 120건</strong>은 기능 체험용 가상 내역이며 실제 소비 내역이 아닙니다. 화면의 "샘플 모드" 배지는 공식 응답 구조에 맞춘 합성 샘플 데이터라는 뜻입니다.</li>
+    <li><strong>입력한 소비 내역은 요청 안에서만 처리</strong>하고 서버에 저장하지 않습니다. 공유 링크(<code>/r/…</code>)에는 가맹점명·거래일시 없이 카테고리별 집계 수치만 담습니다.</li>
+    <li>브랜드 페이지는 6개 카테고리 상위 10개 행과 내 소비 매칭 브랜드만 다룹니다. 상위 10위 밖 브랜드의 순위 변동은 보여 주지 않습니다.</li>
+    <li>이 서비스는 GenRank.com과 별개로 만든 독립 프로토타입입니다. API 키는 서버 환경변수로만 보관하며 브라우저로 내려보내지 않습니다.</li>
+  </ul>
+  <p class="source-links">
+    <a class="btn primary" href="/">내 소비와 비교하기</a>
+    <a class="btn" href="https://www.genrank.com/api/v2/docs.md" target="_blank" rel="noopener">GenRank API v2 문서 ↗</a>
+    <a class="btn" href="https://www.genrank.com" target="_blank" rel="noopener">GenRank.com ↗</a>
+  </p>
+</section>
+
+<nav class="cat-nav" aria-label="카테고리별 순위">
+  {% for c in categories %}
+  <a href="{{ c.internal_url }}">{{ c.label }}</a>
+  {% endfor %}
+</nav>
+{% endblock %}

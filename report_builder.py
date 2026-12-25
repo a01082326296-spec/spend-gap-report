@@ -404,6 +404,11 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
 
     rank_moves = [b for b in my_brands if b.get("delta") not in (None, 0)]
 
+    # 내 지출 중 AI 상위 10개(순위 응답 행)에 오른 브랜드에 쓴 돈과 그 밖에 쓴 돈 —
+    # "이 서비스 아니면 알 수 없던 사실"을 숫자로 보여 주기 위한 구분이다.
+    ai_top10_spend = sum(b["amount"] for b in my_brands if b.get("in_ranking"))
+    my_top_outside = bool(my_brands) and not my_brands[0].get("in_ranking")
+
     return {
         "id": cid,
         "label": rule["label"] or cat.get("label"),
@@ -421,6 +426,10 @@ def _my_category_block(cid: str, cat: dict, txns: list[dict], rule: dict) -> dic
         "top3_spend": top3_spend,
         "top3_share_pct": _pct(top3_spend, cat_total),
         "top3_covered": bool(top3_keys),
+        "ai_top10_spend": ai_top10_spend,
+        "ai_top10_share_pct": _pct(ai_top10_spend, cat_total),
+        "outside_top10_spend": cat_total - ai_top10_spend,
+        "my_top_outside_top10": my_top_outside,
         "my_brands": my_brands,
         "my_top_brand": my_brands[0]["name"] if my_brands else None,
         "rankings": ranking_rows,
@@ -503,12 +512,33 @@ def build_report(transactions, snapshot: dict) -> dict:
     insights = []
     match_count = 0
     gap_count = 0
+    zero_top1_count = 0
+    my_top_outside_count = 0
+    outside_top10_spend = 0
     biggest = None
     if covered_blocks:
         insights.append(
             "분석 대상 카테고리 지출 %s원 중 AI 6곳이 1위로 꼽은 브랜드에 쓴 돈은 %s원(%d%%)입니다."
             % (format(weighted_total, ","), format(top1_sum, ","), top1_alignment)
         )
+        outside_top10_spend = sum(b.get("outside_top10_spend", 0) for b in covered_blocks)
+        if outside_top10_spend > 0:
+            insights.append(
+                "같은 분석 지출 중 AI 종합 순위 상위 10개에 없는 브랜드에 쓴 돈은 %s원(%d%%)입니다."
+                % (format(outside_top10_spend, ","), _pct(outside_top10_spend, weighted_total))
+            )
+        zero_top1_count = sum(1 for b in covered_blocks if b.get("top1") and b.get("top1_spend", 0) == 0)
+        if zero_top1_count:
+            insights.append(
+                "AI 1위로 꼽힌 브랜드에 이 기간 한 번도 쓰지 않은 카테고리는 %d곳 중 %d곳입니다."
+                % (len(covered_blocks), zero_top1_count)
+            )
+        my_top_outside_count = sum(1 for b in covered_blocks if b.get("my_top_outside_top10"))
+        if my_top_outside_count:
+            insights.append(
+                "내 최다 지출 브랜드가 AI 종합 순위 상위 10개 밖인 카테고리는 %d곳 중 %d곳입니다."
+                % (len(covered_blocks), my_top_outside_count)
+            )
         biggest = min(covered_blocks, key=lambda b: (b["top1_share_pct"], -b["my_total"]))
         if biggest.get("top1"):
             insights.append(
@@ -587,6 +617,13 @@ def build_report(transactions, snapshot: dict) -> dict:
         "ok": True,
         "mode": "sample" if sample else "live",
         "sample": sample,
+        "data_origin": {
+            "kind": "sample_mock" if sample else "live_api",
+            "label": ("합성 샘플 데이터(실측 아님)" if sample else "GenRank API v2 실측 스냅샷"),
+            "week_start": snapshot.get("week_start"),
+            "built_at": snapshot.get("built_at"),
+            "stale": bool(snapshot.get("stale")),
+        },
         "data_notice": SAMPLE_NOTICE if sample else "",
         "week_start": snapshot.get("week_start"),
         "previous_week": snapshot.get("previous_week"),
@@ -616,6 +653,10 @@ def build_report(transactions, snapshot: dict) -> dict:
             "top1_my_match_categories": match_count,
             "analyzed_categories": len(covered_blocks),
             "gap_categories": gap_count,
+            "outside_top10_spend": outside_top10_spend,
+            "outside_top10_pct": _pct(outside_top10_spend, weighted_total),
+            "zero_top1_categories": zero_top1_count,
+            "my_top_outside_top10_categories": my_top_outside_count,
             "biggest_gap_category": biggest.get("id") if biggest else None,
             "biggest_gap_label": biggest.get("label") if biggest else None,
         },

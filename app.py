@@ -197,6 +197,7 @@ def create_app(settings: dict | None = None) -> Flask:
             "canonical": _public_url(request.path),
             "og_image": _og_image_url(),
             "week_start": None,
+            "sample": use_sample,
         }
         ctx.update(extra)
         return ctx
@@ -237,7 +238,7 @@ def create_app(settings: dict | None = None) -> Flask:
         ssr = public_pages.build_home_ssr(snap, language)
         return render_template(
             "index.html", attribution=ATTRIBUTION, fixed_notice=FIXED_NOTICE,
-            ssr=ssr, sample=use_sample, require_live=require_live,
+            ssr=ssr, require_live=require_live,
             **_page_ctx(canonical=_public_url("/"), week_start=(snap or {}).get("week_start"))
         )
 
@@ -312,6 +313,29 @@ def create_app(settings: dict | None = None) -> Flask:
                         canonical=_public_url("/r/" + token), week_start=data["week_start"])
         )
 
+    # ---------- 산식·출처 안내 ----------
+    @app.get("/how")
+    def methodology_page():
+        snap, _err = _try_snapshot()
+        categories = []
+        for rule in CATEGORY_RULES:
+            categories.append({
+                "id": rule["id"], "label": rule["label"], "key": rule.get("key") or "",
+                "internal_url": "/c/" + rule["id"],
+            })
+        return render_template(
+            "methodology.html", categories=categories,
+            methodology_version=next((c.get("methodology_version") for c in ((snap or {}).get("categories") or {}).values()
+                                      if c.get("methodology_version")), "") or "",
+            gap_thresholds={"high": 15, "medium": 35},
+            **_page_ctx(
+                page_title="산식·출처 안내 — 점수·순위·격차를 계산하는 방법 | 소비 격차 리포트",
+                page_description="GenRank.com 주간 AI 추천 순위의 점수·순위와 내 소비 격차(정렬도·격차 등급)를 어떤 공식과 데이터로 계산하는지, 기간·매칭 규칙과 한계까지 설명합니다. 출처: GenRank.com.",
+                canonical=_public_url("/how"),
+                week_start=(snap or {}).get("week_start"),
+            )
+        )
+
     # ---------- 검색 노출 ----------
     @app.get("/og-image.png")
     def og_image_alias():
@@ -336,6 +360,10 @@ def create_app(settings: dict | None = None) -> Flask:
             "ok": True,
             "mode": "sample" if use_sample else "live",
             "sample": use_sample,
+            "data_origin": {
+                "kind": "sample_mock" if use_sample else "live_api",
+                "label": ("합성 샘플 데이터(실측 아님)" if use_sample else "GenRank API v2 실측 스냅샷"),
+            },
             "has_api_key": bool(api_key) and not force_sample,
             "require_live": require_live,
             "language": language,
@@ -361,6 +389,9 @@ def create_app(settings: dict | None = None) -> Flask:
                 out["week_start"] = snap.get("week_start") or week
                 out["snapshot_categories"] = list((snap.get("categories") or {}).keys())
                 out["stale"] = bool(snap.get("stale"))
+                out["data_origin"]["week_start"] = snap.get("week_start")
+                out["data_origin"]["built_at"] = snap.get("built_at")
+                out["data_origin"]["snapshot_origin"] = snap.get("origin") or ("sample_mock" if snap.get("sample") else "live_api")
         except SnapshotUnavailable as exc:
             out["week_start_error"] = {"code": exc.code, "message": exc.message,
                                        "retry_after": exc.retry_after}

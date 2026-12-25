@@ -378,6 +378,7 @@ def build_share_payload(report: dict) -> dict:
     period = s.get("period") or {}
     return {
         "v": SHARE_VERSION,
+        "sm": 1 if report.get("sample") else 0,
         "w": str(report.get("week_start") or "")[:10],
         "te": int(s.get("total_expense") or 0),
         "we": int(s.get("weighted_expense") or 0),
@@ -439,6 +440,7 @@ def decode_share_token(token: str) -> dict | None:
     if not isinstance(obj, dict) or obj.get("v") != SHARE_VERSION:
         return None
     out = {
+        "sample": bool(obj.get("sm")),
         "week_start": _clean_str(obj.get("w"), 10),
         "total_expense": _clean_int(obj.get("te")),
         "weighted_expense": _clean_int(obj.get("we")),
@@ -476,7 +478,7 @@ def decode_share_token(token: str) -> dict | None:
 # ---------- 사이트맵 ----------
 
 def sitemap_paths(snapshot: dict | None, language: str = "ko") -> list[str]:
-    paths = ["/"]
+    paths = ["/", "/how"]
     if not snapshot:
         return paths
     for view in build_category_views(snapshot, language):

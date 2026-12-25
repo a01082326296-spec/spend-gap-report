@@ -36,6 +36,7 @@
       </div>
       <nav class="topnav" aria-label="바로가기">
         <a href="/">내 소비와 비교</a>
+        <a href="/how">산식·출처 안내</a>
         {% if week_start %}<span class="badge">측정 주 {{ week_start }} 주</span>{% endif %}
       </nav>
     </div>
@@ -48,6 +49,12 @@
     <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>
   </div>
 
+  {% if sample %}
+  <div class="sample-flag" role="note">
+    <strong>샘플 모드</strong> — GENRANK_API_KEY가 없어 공식 응답 구조에 맞춘 <strong>합성 샘플 데이터</strong>를 표시합니다. 실제 GenRank 측정값이 아닙니다.
+  </div>
+  {% endif %}
+
   <main id="main" class="wrap">
     {% block content %}{% endblock %}
   </main>
@@ -56,6 +63,8 @@
     <div class="footer-inner">
       <p>
         <a href="https://www.genrank.com" target="_blank" rel="noopener">출처: GenRank.com</a>
+        <span aria-hidden="true">·</span>
+        <a href="/how">산식·출처 안내</a>
         <span aria-hidden="true">·</span>
         <span>측정 주 {{ week_start or '확인 중' }} 주</span>
         <span aria-hidden="true">·</span>

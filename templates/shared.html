@@ -1,5 +1,8 @@
 {% extends "public_base.html" %}
 {% block content %}
+{% if data.sample %}
+<p class="sample-banner" role="note"><strong>샘플 모드</strong> — 합성 샘플 데이터 기준으로 만든 요약입니다. 실제 GenRank 측정값이 아닙니다.</p>
+{% endif %}
 <section class="page-head">
   <p class="eyebrow">공유된 소비 격차 요약 · 측정 주 {{ data.week_start }} 주</p>
   <h1>분석 지출 {{ data.weighted_expense|won }} 중 AI 1위 브랜드에 쓴 돈 {{ data.top1_spend|won }}, {{ data.top1_alignment_pct }}%</h1>

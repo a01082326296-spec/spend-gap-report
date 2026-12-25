@@ -153,6 +153,8 @@
     state.busy = busy;
     $('loading').hidden = !busy;
     if (text) $('loadingText').textContent = text;
+    const reportEl = $('report');
+    if (reportEl) reportEl.setAttribute('aria-busy', busy ? 'true' : 'false');
     $('btnReport').disabled = busy || state.transactions.length === 0;
   }
 
@@ -193,7 +195,7 @@
     const week = health.week_start ? '측정 주 ' + health.week_start + ' 주' : '측정 주 확인 대기';
     $('weekBadge').textContent = week;
     $('footerWeek').textContent = week;
-    if (health.sample_note) {
+    if (health.sample_note && !$('sampleFlag')) {
       addBanner('sample', health.sample_note);
     }
     if (health.require_live && health.ok === false) {
@@ -405,6 +407,21 @@
     updatePeriodOptions(report.week_start);
     updatePeriodNote();
 
+    // 데이터 출처 한 줄 — 실측 스냅샷인지 합성 샘플인지와 스냅샷 생성 시각을 밝힌다.
+    const originNote = $('originNote');
+    if (originNote) {
+      const origin = report.data_origin || {};
+      let originText = '데이터: ' + (origin.label ||
+        (report.sample ? '합성 샘플 데이터(실측 아님)' : 'GenRank API v2 실측 스냅샷'));
+      if (origin.built_at) {
+        try {
+          const built = new Date(origin.built_at).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul', dateStyle: 'medium', timeStyle: 'short' });
+          originText += ' · 스냅샷 생성 ' + built + ' KST';
+        } catch (err) { /* 표시용 시각 변환 실패는 무시 */ }
+      }
+      originNote.textContent = originText;
+    }
+
     $('summaryStats').replaceChildren(
       statItem('전체 지출', won(s.total_expense) + (s.expense_count ? ' · 지출 ' + s.expense_count + '건' : '')),
       statItem('분석 카테고리', (s.categories_analyzed || 0) + '개'),
@@ -447,7 +464,13 @@
     renderNextSteps(report);
 
     $('report').hidden = false;
-    $('report').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // 결과를 만든 뒤에는 리포트 제목으로 초점을 옮겨 키보드·스크린리더가 결과부터 읽게 한다.
+    const titleEl = $('reportTitle');
+    if (titleEl && typeof titleEl.focus === 'function') {
+      try { titleEl.focus({ preventScroll: true }); } catch (err) { titleEl.focus(); }
+    }
+    const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    $('report').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
   }
 
   function barRow(label, valuePct, soft) {
@@ -694,6 +717,12 @@
       (nextWeek ? '다음 측정 주는 ' + nextWeek + '에 시작합니다. ' : '') +
       '이 페이지를 북마크해 두고 새 주 순위가 나오면 다시 확인하세요. ',
       el('a', { href: '/', text: '처음부터 다시 하기' })
+    ));
+
+    items.push(el('li', {},
+      el('strong', { text: '계산 방법이 궁금하면: ' }),
+      el('a', { href: '/how', text: '산식·출처 안내' }),
+      ' — 점수·순위·격차 등급·기간·매칭 기준을 적어 두었습니다.'
     ));
 
     box.replaceChildren(
